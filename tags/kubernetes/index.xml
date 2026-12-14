@@ -13,34 +13,15 @@
         <pubDate>Mon, 21 Sep 2026 00:00:00 +0000</pubDate>
         
         <guid>https://liusir521.github.io/p/kubernetes-%E7%B3%BB%E5%88%97%E4%B8%80%E4%BB%8E%E9%9B%86%E7%BE%A4%E6%9E%B6%E6%9E%84%E5%88%B0-pod/</guid>
-        <description>&lt;img src="https://liusir521.github.io/p/kubernetes-%E7%B3%BB%E5%88%97%E4%B8%80%E4%BB%8E%E9%9B%86%E7%BE%A4%E6%9E%B6%E6%9E%84%E5%88%B0-pod/cover.svg" alt="Featured image of post Kubernetes 系列一：从集群架构到 Pod" /&gt;&lt;p&gt;Kubernetes 常被简称为 K8s（&lt;code&gt;K&lt;/code&gt; 和 &lt;code&gt;s&lt;/code&gt; 之间省略了 8 个字母）。它是一个管理容器化应用的开源平台，负责把应用安排到集群里的机器上运行，并持续让实际状态接近期望状态。&lt;/p&gt;
-&lt;p&gt;学完 Docker 之后，我的理解是：Docker 解决的是“怎样把应用打包并运行起来”，Kubernetes 解决的是“应用跑在很多台机器上时，怎样持续管理这些容器”。&lt;/p&gt;
-&lt;blockquote&gt;
-&lt;p&gt;本文基于 Kubernetes 1.37，第六节的实验用 kind 在本地搭集群。&lt;/p&gt;
-&lt;/blockquote&gt;
-&lt;p&gt;这是 K8s 学习笔记的第一篇，先把整体地图搭起来：&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;为什么有了 Docker 和 Compose，还需要 Kubernetes。&lt;/li&gt;
-&lt;li&gt;一个 Kubernetes 集群由哪些部分组成。&lt;/li&gt;
-&lt;li&gt;控制平面负责什么。&lt;/li&gt;
-&lt;li&gt;Node 节点负责什么。&lt;/li&gt;
-&lt;li&gt;Pod 为什么是 Kubernetes 调度和运行应用的基本单位。&lt;/li&gt;
-&lt;/ul&gt;
-&lt;p&gt;后面再分篇记录 Deployment、Service、Gateway API、ConfigMap、Secret、存储、调度和故障排查。&lt;/p&gt;
-&lt;h2 id=&#34;一为什么要用-kubernetes&#34;&gt;一、为什么要用 Kubernetes
+        <description>&lt;img src="https://liusir521.github.io/p/kubernetes-%E7%B3%BB%E5%88%97%E4%B8%80%E4%BB%8E%E9%9B%86%E7%BE%A4%E6%9E%B6%E6%9E%84%E5%88%B0-pod/cover.svg" alt="Featured image of post Kubernetes 系列一：从集群架构到 Pod" /&gt;&lt;p&gt;在&lt;a class=&#34;link&#34; href=&#34;https://liusir521.github.io/p/docker-%E5%85%A5%E9%97%A8%E4%B8%8E%E5%AE%9E%E6%88%98%E4%BB%8E%E5%AE%B9%E5%99%A8%E5%88%B0-compose/&#34; &gt;上一篇 Docker 笔记&lt;/a&gt;里，我用 &lt;code&gt;docker run&lt;/code&gt; 启动了一个 Nginx 容器。做完实验，执行 &lt;code&gt;docker stop&lt;/code&gt; 和 &lt;code&gt;docker rm&lt;/code&gt;，这个实例就消失了。&lt;/p&gt;
+&lt;p&gt;这次我在 Kubernetes 里部署了两个 Nginx 副本。删掉其中一个 Pod，终端里很快又出现了一个新名字。几秒钟后，两个副本都能接收请求了。&lt;strong&gt;谁发现少了一个副本？谁把它启动起来？客户端又是怎么找到新地址的？&lt;/strong&gt;&lt;/p&gt;
+&lt;p&gt;Kubernetes（简称 K8s）是一个管理容器化应用的开源平台。这篇系列笔记从一次部署讲到一次故障恢复。想先看运行结果，可以直接做&lt;a class=&#34;link&#34; href=&#34;#web-lab&#34; &gt;双副本实验&lt;/a&gt;，再回来对照架构图。&lt;/p&gt;
+&lt;p&gt;后面再分篇记录集群安装、Deployment、Service、Gateway API、ConfigMap、Secret、存储、调度和故障排查。&lt;/p&gt;
+&lt;h2 id=&#34;为什么要用-kubernetes&#34;&gt;为什么要用 Kubernetes
 &lt;/h2&gt;&lt;h3 id=&#34;从一个容器到一组服务&#34;&gt;从一个容器到一组服务
-&lt;/h3&gt;&lt;p&gt;在本地运行一个 Web 服务很简单：准备镜像，执行 &lt;code&gt;docker run&lt;/code&gt;，映射一个端口即可。服务数量增加后，问题会同时出现：&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;容器应该运行在哪台机器上？这台机器资源够不够？&lt;/li&gt;
-&lt;li&gt;容器崩溃后，谁负责重新启动？机器故障后，谁负责迁移？&lt;/li&gt;
-&lt;li&gt;一个服务启动多个副本后，流量怎样分发？客户端应该连接哪个地址？&lt;/li&gt;
-&lt;li&gt;发布新版本时，怎样逐步替换旧版本，避免所有实例同时中断？&lt;/li&gt;
-&lt;li&gt;配置、密钥和持久化数据怎样与镜像分开管理？&lt;/li&gt;
-&lt;li&gt;集群有几十或几百台机器时，怎样统一查看状态和执行变更？&lt;/li&gt;
-&lt;/ul&gt;
-&lt;p&gt;Compose 能很好地描述一台机器上的多容器应用，但它管的是“在这个环境里把这一组服务启动起来”。应用一旦需要跨机器调度、自动恢复和持续发布，就需要一个集群级的控制系统，这正是 Kubernetes 做的事。&lt;/p&gt;
-&lt;h3 id=&#34;kubernetes-提供了什么&#34;&gt;Kubernetes 提供了什么
-&lt;/h3&gt;&lt;p&gt;在我看来，Kubernetes 的核心不是“又一条启动容器的命令”，而是把运行应用所需的状态交给一组控制器持续维护。&lt;/p&gt;
+&lt;/h3&gt;&lt;p&gt;一台机器上，Compose 可以用一份配置描述应用、反向代理和网络。Nginx 进程退出时，Docker 也可以按重启策略把容器拉起来。&lt;/p&gt;
+&lt;p&gt;假设现在有三台机器，想让其中两台各跑一个副本。如果其中一台断电，它上面的 Docker 服务也停了。要恢复两个副本，得先发现故障，找到有空余资源的机器，启动新实例，再把它接入流量。下一次发布版本，还得协调新旧实例的替换顺序。&lt;/p&gt;
+&lt;p&gt;Kubernetes 把这些操作放到集群范围内协调。集群中的机器称为 &lt;strong&gt;Node&lt;/strong&gt;，调度到机器上的应用实例以 &lt;strong&gt;Pod&lt;/strong&gt; 为单位。一个 Pod 可以装一个或多个共同工作的容器。&lt;/p&gt;
 &lt;table&gt;
 	&lt;thead&gt;
 			&lt;tr&gt;
@@ -56,9 +37,9 @@
 					&lt;td&gt;不需要手动挑选机器&lt;/td&gt;
 			&lt;/tr&gt;
 			&lt;tr&gt;
-					&lt;td&gt;自愈&lt;/td&gt;
-					&lt;td&gt;发现容器或节点异常，重新创建或调度工作负载&lt;/td&gt;
-					&lt;td&gt;减少人工值守&lt;/td&gt;
+					&lt;td&gt;故障恢复&lt;/td&gt;
+					&lt;td&gt;kubelet 按策略重启容器，副本控制器在 Pod 缺失时补建&lt;/td&gt;
+					&lt;td&gt;分别处理进程退出和实例丢失&lt;/td&gt;
 			&lt;/tr&gt;
 			&lt;tr&gt;
 					&lt;td&gt;服务发现&lt;/td&gt;
@@ -67,7 +48,7 @@
 			&lt;/tr&gt;
 			&lt;tr&gt;
 					&lt;td&gt;水平扩展&lt;/td&gt;
-					&lt;td&gt;修改副本数量，或根据指标自动扩缩容&lt;/td&gt;
+					&lt;td&gt;调整副本数，或配置 HPA 根据指标扩缩容&lt;/td&gt;
 					&lt;td&gt;应对流量变化&lt;/td&gt;
 			&lt;/tr&gt;
 			&lt;tr&gt;
@@ -82,252 +63,288 @@
 			&lt;/tr&gt;
 	&lt;/tbody&gt;
 &lt;/table&gt;
-&lt;p&gt;这些能力都建立在声明式模型上。我们提交的是“希望有 3 个副本、用哪个镜像、暴露哪个端口”，剩下的由控制器观察当前状态并不断修正差异。&lt;/p&gt;
-&lt;pre class=&#34;mermaid&#34;&gt;
-  flowchart LR
-    A[提交期望状态] --&amp;gt; B[API Server]
-    B --&amp;gt; C[控制器与调度器]
-    C --&amp;gt; D[选择 Node]
-    D --&amp;gt; E[kubelet 启动容器]
-    E --&amp;gt; F[实际运行状态]
-    F --&amp;gt;|持续观察并修正差异| B
-&lt;/pre&gt;
-
-&lt;h3 id=&#34;kubernetes-不会自动解决所有问题&#34;&gt;Kubernetes 不会自动解决所有问题
-&lt;/h3&gt;&lt;p&gt;Kubernetes 不会替应用修复代码，也不会自动保证数据库事务、备份和权限设计正确。它提供的是运行平台：&lt;/p&gt;
+&lt;p&gt;把两个副本分到不同机器上，还要有足够的节点和合适的调度约束。文末用单节点集群演示 Pod 替换，两个副本都依赖同一台机器。对一台服务器就能承载、允许短暂停机的小项目，我会优先考虑 Compose。&lt;/p&gt;
+&lt;h3 id=&#34;命令式操作与声明式配置&#34;&gt;命令式操作与声明式配置
+&lt;/h3&gt;&lt;p&gt;假设已有一个名为 &lt;code&gt;web&lt;/code&gt; 的 Deployment，它负责管理无状态应用的版本和副本。现在要把副本数从 2 调到 3，有两种常用写法。&lt;/p&gt;
+&lt;table&gt;
+	&lt;thead&gt;
+			&lt;tr&gt;
+					&lt;th&gt;写法&lt;/th&gt;
+					&lt;th&gt;具体操作&lt;/th&gt;
+					&lt;th&gt;期望副本数记录在哪里&lt;/th&gt;
+			&lt;/tr&gt;
+	&lt;/thead&gt;
+	&lt;tbody&gt;
+			&lt;tr&gt;
+					&lt;td&gt;命令式&lt;/td&gt;
+					&lt;td&gt;执行 &lt;code&gt;kubectl scale deployment/web --replicas=3&lt;/code&gt;&lt;/td&gt;
+					&lt;td&gt;集群中 Deployment 的 &lt;code&gt;spec.replicas&lt;/code&gt;&lt;/td&gt;
+			&lt;/tr&gt;
+			&lt;tr&gt;
+					&lt;td&gt;声明式&lt;/td&gt;
+					&lt;td&gt;把 &lt;code&gt;web.yaml&lt;/code&gt; 里的 &lt;code&gt;replicas&lt;/code&gt; 改为 &lt;code&gt;3&lt;/code&gt;，再执行 &lt;code&gt;kubectl apply -f web.yaml&lt;/code&gt;&lt;/td&gt;
+					&lt;td&gt;清单和集群里的 Deployment 都记录了这个值&lt;/td&gt;
+			&lt;/tr&gt;
+	&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;两种方式都会触发同一组控制器。我在文末的实验集群里试了一次，执行 &lt;code&gt;scale&lt;/code&gt; 后，Deployment 的 &lt;code&gt;READY&lt;/code&gt; 从 &lt;code&gt;2/2&lt;/code&gt; 变成 &lt;code&gt;3/3&lt;/code&gt;。本地的清单里仍然写着 &lt;code&gt;replicas: 2&lt;/code&gt;，重新应用这份清单，副本数又回到了 &lt;code&gt;2/2&lt;/code&gt;。&lt;/p&gt;
+&lt;p&gt;Kubernetes 对象通常用 &lt;code&gt;spec&lt;/code&gt; 描述期望状态，用 &lt;code&gt;status&lt;/code&gt; 记录组件观察到的状态。比如 &lt;code&gt;spec.replicas&lt;/code&gt; 为 3，&lt;code&gt;status.readyReplicas&lt;/code&gt; 为 2，说明还差一个就绪副本。要判断是否需要创建新 Pod，还得看第三个 Pod 是缺失了，还是已经创建、正在启动。&lt;/p&gt;
+&lt;h3 id=&#34;哪些工作仍由应用和团队负责&#34;&gt;哪些工作仍由应用和团队负责
+&lt;/h3&gt;&lt;p&gt;如果新实例一启动就因为配置错误退出，重复启动只会反复遇到同一个错误。要让服务恢复，还得修正配置并重新发布。&lt;/p&gt;
 &lt;ul&gt;
 &lt;li&gt;应用仍需要正确处理信号、超时和依赖重连。&lt;/li&gt;
 &lt;li&gt;数据库等有状态服务需要独立的备份、恢复和容量规划。&lt;/li&gt;
 &lt;li&gt;集群需要权限控制、镜像安全、日志、指标和审计。&lt;/li&gt;
-&lt;li&gt;小型应用如果只需要单机部署，Compose 或托管平台可能更简单。&lt;/li&gt;
 &lt;/ul&gt;
-&lt;p&gt;所以上不上 K8s，要看集群管理、可用性和交付流程上有没有真实需求，而不是“所有服务都得上 Kubernetes”。&lt;/p&gt;
-&lt;h2 id=&#34;二kubernetes-集群的整体架构&#34;&gt;二、Kubernetes 集群的整体架构
-&lt;/h2&gt;&lt;p&gt;一个集群通常分为两类节点：&lt;/p&gt;
+&lt;h2 id=&#34;kubernetes-集群的整体架构&#34;&gt;Kubernetes 集群的整体架构
+&lt;/h2&gt;&lt;p&gt;从职责上看，一个集群可以分成两部分。&lt;/p&gt;
 &lt;ol&gt;
-&lt;li&gt;&lt;strong&gt;控制平面（Control Plane）&lt;/strong&gt;：保存集群状态，接受操作请求，做出调度和控制决策。&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;工作节点（Worker Node）&lt;/strong&gt;：运行实际的 Pod 和业务容器。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;控制平面（Control Plane）&lt;/strong&gt; 保存集群状态，接受操作请求，做出调度和控制决策。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;工作节点（Worker Node）&lt;/strong&gt; 提供 CPU、内存、网络等资源，承载业务 Pod。&lt;/li&gt;
 &lt;/ol&gt;
-&lt;p&gt;控制平面在早期资料里叫 Master 节点，社区出于包容性命名已经统一改为 control-plane。新集群里 &lt;code&gt;kubectl get nodes&lt;/code&gt; 的 ROLES 列显示的是 &lt;code&gt;control-plane&lt;/code&gt;，旧教程里带 &lt;code&gt;master&lt;/code&gt; 的标签和污点命令已经不适用了。&lt;/p&gt;
+&lt;p&gt;旧教程里的 &lt;strong&gt;Master 节点&lt;/strong&gt; 指运行控制平面组件的机器。现在常见的角色标签是 &lt;code&gt;node-role.kubernetes.io/control-plane&lt;/code&gt;。一台机器可以兼任两种角色，文末的 kind 集群就是这样。多节点集群则常把控制平面与业务负载分开部署。&lt;/p&gt;
 &lt;pre class=&#34;mermaid&#34;&gt;
   flowchart TB
-    Client[kubectl / CI / 外部系统] --&amp;gt; CP
+    Client[kubectl / CI] --&amp;gt; API
 
     subgraph CP[控制平面]
-        direction LR
-        Scheduler[kube-scheduler] --&amp;gt; API[kube-apiserver]
-        Controller[kube-controller-manager] --&amp;gt; API
-        Cloud[cloud-controller-manager（可选）] --&amp;gt; API
+        Scheduler[调度器] &amp;lt;--&amp;gt; API[kube-apiserver]
+        Controller[控制器] &amp;lt;--&amp;gt; API
         API &amp;lt;--&amp;gt; ETCD[(etcd)]
     end
 
     subgraph N1[Node 1]
         direction TB
         K1[kubelet] --&amp;gt;|CRI| R1[容器运行时] --&amp;gt; P1[Pod]
-        Proxy1[kube-proxy]
     end
 
     subgraph N2[Node 2]
         direction TB
         K2[kubelet] --&amp;gt;|CRI| R2[容器运行时] --&amp;gt; P2[Pod]
-        Proxy2[kube-proxy]
     end
 
-    CP &amp;lt;--&amp;gt;|watch / 上报状态| N1
-    CP &amp;lt;--&amp;gt;|watch / 上报状态| N2
+    API &amp;lt;--&amp;gt;|观察分配 / 上报状态| K1
+    API &amp;lt;--&amp;gt;|观察分配 / 上报状态| K2
 &lt;/pre&gt;
 
-&lt;p&gt;图中控制平面与 Node 之间的双向箭头，表示 Node 上的组件与 kube-apiserver 保持通信：kubelet 获取分配给本节点的 Pod 并上报状态，kube-proxy 监听 Service 和 EndpointSlice 的变化来更新转发规则。&lt;/p&gt;
-&lt;h3 id=&#34;一次部署发生了什么&#34;&gt;一次部署发生了什么
-&lt;/h3&gt;&lt;p&gt;执行下面的命令时，&lt;code&gt;kubectl&lt;/code&gt; 并不会直接登录某台 Node 创建容器：&lt;/p&gt;
-&lt;div class=&#34;highlight&#34;&gt;&lt;div class=&#34;chroma&#34;&gt;
-&lt;table class=&#34;lntable&#34;&gt;&lt;tr&gt;&lt;td class=&#34;lntd&#34;&gt;
-&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code&gt;&lt;span class=&#34;lnt&#34;&gt;1
-&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
-&lt;td class=&#34;lntd&#34;&gt;
-&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-bash&#34; data-lang=&#34;bash&#34;&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;kubectl apply -f app.yaml
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
-&lt;/div&gt;
-&lt;/div&gt;&lt;p&gt;我把请求的流程整理成下面几步：&lt;/p&gt;
-&lt;ol&gt;
-&lt;li&gt;&lt;code&gt;kubectl&lt;/code&gt; 把 YAML 发送给 &lt;code&gt;kube-apiserver&lt;/code&gt;。&lt;/li&gt;
-&lt;li&gt;API Server 校验请求，并把持久化状态写入 &lt;code&gt;etcd&lt;/code&gt;。&lt;/li&gt;
-&lt;li&gt;Deployment 控制器发现期望状态发生变化，创建或更新 ReplicaSet；ReplicaSet 控制器再创建 Pod 对象，此时 Pod 还没有分配 Node。&lt;/li&gt;
-&lt;li&gt;Scheduler 为没有绑定 Node 的 Pod 选择合适的工作节点，并通过 API Server 写回绑定结果。&lt;/li&gt;
-&lt;li&gt;目标 Node 上的 kubelet 观察到 Pod 规格，调用容器运行时拉取镜像并启动容器。&lt;/li&gt;
-&lt;li&gt;kubelet 持续汇报状态；控制器根据状态决定是否重建、扩容或更新 Pod。&lt;/li&gt;
-&lt;/ol&gt;
-&lt;p&gt;可以看出，各个组件都是通过 API Server 协作的。我们平时只跟 API 打交道，不需要登录每台 Node 去启动容器。&lt;/p&gt;
-&lt;h2 id=&#34;三控制平面的组件&#34;&gt;三、控制平面的组件
-&lt;/h2&gt;&lt;p&gt;控制平面组件可以运行在一台或多台机器上。生产环境通常使用多个控制平面实例，并为 API Server 和 etcd 设计高可用方案；单机学习集群则常把它们运行在同一个节点。&lt;/p&gt;
-&lt;h3 id=&#34;1-kube-apiserver集群的统一入口&#34;&gt;1. kube-apiserver：集群的统一入口
+&lt;p&gt;图中画的是部署应用时各组件的通信关系。控制器、调度器和节点上的 kubelet 都通过 API Server 读写对象。它们可以用 &lt;code&gt;watch&lt;/code&gt; 订阅资源变化，各自处理与自己有关的部分。&lt;/p&gt;
+&lt;h3 id=&#34;从提交-deployment-到第一个-pod-就绪&#34;&gt;从提交 Deployment 到第一个 Pod 就绪
+&lt;/h3&gt;&lt;p&gt;以文末的 &lt;code&gt;kubectl apply -f web.yaml&lt;/code&gt; 为例。清单里有两个对象，Deployment 声明要运行几个副本，Service 为这些副本提供访问入口。先沿着 Deployment 这条线，跟踪其中一个 Pod 的创建过程。&lt;/p&gt;
+&lt;pre class=&#34;mermaid&#34;&gt;
+  sequenceDiagram
+    participant U as kubectl
+    participant A as API Server
+    participant E as etcd
+    participant C as 控制器
+    participant S as 调度器
+    participant K as kubelet
+    participant R as 运行时
+    U-&amp;gt;&amp;gt;A: 提交 Deployment
+    A-&amp;gt;&amp;gt;E: 保存对象
+    E--&amp;gt;&amp;gt;A: 写入成功
+    A--&amp;gt;&amp;gt;U: 返回创建结果
+    A--&amp;gt;&amp;gt;C: 观察到 Deployment
+    C-&amp;gt;&amp;gt;A: 创建 ReplicaSet
+    A--&amp;gt;&amp;gt;C: 观察到 ReplicaSet
+    C-&amp;gt;&amp;gt;A: 创建 Pod
+    A--&amp;gt;&amp;gt;S: 发现待调度 Pod
+    S-&amp;gt;&amp;gt;A: 绑定到 Node
+    A--&amp;gt;&amp;gt;K: 发现分给本机的 Pod
+    K-&amp;gt;&amp;gt;R: 准备环境并启动容器
+    R--&amp;gt;&amp;gt;K: 容器运行中
+    K-&amp;gt;&amp;gt;A: 上报运行状态
+    K-&amp;gt;&amp;gt;A: 就绪检查通过后更新状态
+&lt;/pre&gt;
+
+&lt;p&gt;图中把 Deployment 控制器和 ReplicaSet 控制器画在同一列，只展开了第一次写入 etcd 的过程。后续创建对象、绑定节点、更新状态也都经过 API Server 持久化。虚线中的资源变化来自组件各自建立的监听，多个组件可以并行工作。&lt;/p&gt;
+&lt;p&gt;当终端打印 &lt;code&gt;deployment.apps/web created&lt;/code&gt; 时，API Server 已经保存了 Deployment。此时第一个 Pod 可能还没创建。要等副本按预期上线，可以用 &lt;code&gt;kubectl rollout status deployment/web&lt;/code&gt;。&lt;/p&gt;
+&lt;h2 id=&#34;控制平面master如何协调集群&#34;&gt;控制平面（Master）如何协调集群
+&lt;/h2&gt;&lt;p&gt;生产环境通常把控制平面组件分布在多台机器上，为 API Server 和 etcd 设计高可用方案。单机学习集群则常把它们运行在同一个节点。&lt;/p&gt;
+&lt;h3 id=&#34;kube-apiserver-接收和分发资源变更&#34;&gt;kube-apiserver 接收和分发资源变更
 &lt;/h3&gt;&lt;p&gt;&lt;code&gt;kube-apiserver&lt;/code&gt; 是 Kubernetes API 的 HTTP 入口。&lt;code&gt;kubectl&lt;/code&gt;、控制器、Scheduler、kubelet 以及外部系统都会通过它读写资源对象。&lt;/p&gt;
-&lt;p&gt;它主要负责：&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;认证：请求来自谁？&lt;/li&gt;
-&lt;li&gt;授权：这个身份能操作哪些资源？&lt;/li&gt;
-&lt;li&gt;准入控制：这次变更是否符合策略？&lt;/li&gt;
-&lt;li&gt;API 版本与对象校验：字段类型是否正确？&lt;/li&gt;
-&lt;li&gt;把资源变更通知给观察者。&lt;/li&gt;
-&lt;/ul&gt;
-&lt;p&gt;API Server 本身不运行容器。它接收并记录“应该是什么样”，具体动作由控制器、Scheduler 和 kubelet 完成。它也是唯一直接读写 etcd 的组件，其他组件都要经过它访问集群状态。&lt;/p&gt;
-&lt;h3 id=&#34;2-etcd保存集群状态&#34;&gt;2. etcd：保存集群状态
-&lt;/h3&gt;&lt;p&gt;&lt;code&gt;etcd&lt;/code&gt; 是一个分布式键值存储，Kubernetes 用它保存 API 对象和集群状态，例如：&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;Deployment 希望有多少个副本。&lt;/li&gt;
-&lt;li&gt;Pod 被调度到了哪台 Node。&lt;/li&gt;
-&lt;li&gt;Service 的端口和 Selector 是什么。&lt;/li&gt;
-&lt;li&gt;Secret、ConfigMap、RBAC 和节点信息是什么。&lt;/li&gt;
-&lt;/ul&gt;
-&lt;p&gt;etcd 可以理解成集群的状态数据库，但它不是给业务用的数据库。etcd 的数据需要备份和保护，丢失或损坏会影响控制平面的恢复能力。&lt;/p&gt;
-&lt;p&gt;etcd 通过 Raft 共识算法在多个成员之间复制数据（Raft 的原理我在&lt;a class=&#34;link&#34; href=&#34;https://liusir521.github.io/p/%E5%88%86%E5%B8%83%E5%BC%8F%E5%85%B1%E8%AF%86%E7%AE%97%E6%B3%95/&#34; &gt;分布式共识算法&lt;/a&gt;里整理过）。写入需要多数成员确认，所以生产环境通常部署 3 或 5 个成员：3 个成员可以容忍 1 个故障，5 个成员可以容忍 2 个。&lt;/p&gt;
-&lt;h3 id=&#34;3-kube-scheduler为-pod-选择-node&#34;&gt;3. kube-scheduler：为 Pod 选择 Node
+&lt;p&gt;创建 Deployment 时，API Server 会验证身份、检查操作权限，对写入请求执行准入控制和对象校验。请求通过后，它将对象写入 etcd，其他组件通过 Kubernetes API 获取这次变化。&lt;/p&gt;
+&lt;h3 id=&#34;etcd-保存集群状态&#34;&gt;etcd 保存集群状态
+&lt;/h3&gt;&lt;p&gt;&lt;code&gt;etcd&lt;/code&gt; 是一个分布式键值存储。Deployment 的期望副本数、Pod 绑定的节点、Service 的端口和选择器，以及 ConfigMap、Secret 等 API 对象都保存在这里。应用写进数据卷的文件需要单独备份。&lt;/p&gt;
+&lt;p&gt;etcd 使用 Raft 在多个成员之间复制数据。写入需要多数成员确认，3 个成员可以容忍 1 个故障，5 个成员可以容忍 2 个。关于多数派如何达成一致，可以参考我之前整理的&lt;a class=&#34;link&#34; href=&#34;https://liusir521.github.io/p/%E5%88%86%E5%B8%83%E5%BC%8F%E5%85%B1%E8%AF%86%E7%AE%97%E6%B3%95/&#34; &gt;分布式共识算法&lt;/a&gt;。&lt;/p&gt;
+&lt;h3 id=&#34;kube-scheduler-为-pod-选择-node&#34;&gt;kube-scheduler 为 Pod 选择 Node
 &lt;/h3&gt;&lt;p&gt;Scheduler 负责处理还没有绑定 Node 的 Pod。它先过滤不满足条件的节点，再对候选节点打分，选择一个合适的目标。&lt;/p&gt;
-&lt;p&gt;它会考虑：&lt;/p&gt;
+&lt;p&gt;影响调度的条件包括以下几类。&lt;/p&gt;
 &lt;ul&gt;
 &lt;li&gt;Pod 的 CPU、内存 requests 与 Node 的可分配资源。&lt;/li&gt;
-&lt;li&gt;Node 的 taint、Pod 的 toleration。&lt;/li&gt;
+&lt;li&gt;Node 的污点（taint）和 Pod 的容忍度（toleration）。例如 kubeadm 默认给控制平面节点添加 &lt;code&gt;NoSchedule&lt;/code&gt; 污点，调度器会过滤掉普通业务 Pod 无法容忍的节点。&lt;/li&gt;
 &lt;li&gt;节点选择器、亲和性和反亲和性。&lt;/li&gt;
 &lt;li&gt;拓扑分布、卷约束和其他调度策略。&lt;/li&gt;
 &lt;/ul&gt;
-&lt;p&gt;Scheduler 只做“放在哪里”的决定：选定 Node 后，它通过 API Server 把结果写回 Pod 的 &lt;code&gt;spec.nodeName&lt;/code&gt;，并不直接联系目标 Node。Pod 被绑定到 Node 后，由该 Node 的 kubelet 负责实际创建容器。&lt;/p&gt;
-&lt;h3 id=&#34;4-kube-controller-manager持续修正状态&#34;&gt;4. kube-controller-manager：持续修正状态
-&lt;/h3&gt;&lt;p&gt;Controller Manager 运行多个控制器。每个控制器都采用类似的循环：&lt;/p&gt;
-&lt;div class=&#34;highlight&#34;&gt;&lt;div class=&#34;chroma&#34;&gt;
-&lt;table class=&#34;lntable&#34;&gt;&lt;tr&gt;&lt;td class=&#34;lntd&#34;&gt;
-&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code&gt;&lt;span class=&#34;lnt&#34;&gt;1
-&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;2
-&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;3
-&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;4
-&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;5
-&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;6
-&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;7
-&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
-&lt;td class=&#34;lntd&#34;&gt;
-&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-text&#34; data-lang=&#34;text&#34;&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;读取期望状态和当前状态
-&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;        ↓
-&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;计算两者之间的差异
-&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;        ↓
-&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;创建、更新或删除对象
-&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;        ↓
-&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;再次观察，直到状态收敛
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
-&lt;/div&gt;
-&lt;/div&gt;&lt;p&gt;例如，Deployment 控制器负责把 Deployment 转换为 ReplicaSet，ReplicaSet 控制器负责让 Pod 副本数达到目标。Pod 被删除后，控制器会发现副本数不足并创建替代 Pod。&lt;/p&gt;
-&lt;p&gt;控制器不是执行一次就结束，而是一直在观察，所以 Kubernetes 才能在运行期间自己处理故障和变化。&lt;/p&gt;
-&lt;h3 id=&#34;5-cloud-controller-manager对接云平台可选&#34;&gt;5. cloud-controller-manager：对接云平台（可选）
-&lt;/h3&gt;&lt;p&gt;使用公有云时，cloud-controller-manager 可以把 Kubernetes 对象与云平台能力连接起来，例如：&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;云厂商的负载均衡器。&lt;/li&gt;
-&lt;li&gt;云主机节点生命周期。&lt;/li&gt;
-&lt;li&gt;云硬盘的创建和挂载。&lt;/li&gt;
-&lt;li&gt;云平台路由。&lt;/li&gt;
-&lt;/ul&gt;
-&lt;p&gt;裸机或本地实验集群通常不需要这个组件。&lt;/p&gt;
-&lt;h3 id=&#34;控制平面组件的关系&#34;&gt;控制平面组件的关系
-&lt;/h3&gt;&lt;table&gt;
+&lt;p&gt;比如一个节点可分配 2 核 CPU，已有 Pod 合计请求 1.8 核，新 Pod 请求 0.5 核。即便此刻机器很空闲，剩下的 0.2 核配额也容纳不下这个 Pod。所有节点都无法满足条件时，Pod 会停留在 &lt;code&gt;Pending&lt;/code&gt;，事件里能看到 &lt;code&gt;FailedScheduling&lt;/code&gt; 和具体原因。&lt;/p&gt;
+&lt;p&gt;Scheduler 选定 Node 后，向 API Server 提交绑定请求。绑定结果体现在 Pod 的 &lt;code&gt;spec.nodeName&lt;/code&gt; 字段里。目标节点上的 kubelet 观察到这个变化，接手后续工作。&lt;/p&gt;
+&lt;h3 id=&#34;kube-controller-manager-与控制器调谐&#34;&gt;kube-controller-manager 与控制器调谐
+&lt;/h3&gt;&lt;p&gt;Controller Manager 运行多个控制器。每个控制器反复观察对象、比较期望与现状、执行必要的变更，这个过程叫作&lt;strong&gt;调谐（Reconciliation）&lt;/strong&gt;。&lt;/p&gt;
+&lt;p&gt;以稳定运行的 &lt;code&gt;web&lt;/code&gt; 为例，Deployment 控制器管理应用版本对应的 ReplicaSet，ReplicaSet 控制器按照 Pod 模板维持副本数。假设这次只调整数量，目标是 3 个副本。&lt;/p&gt;
+&lt;table&gt;
 	&lt;thead&gt;
 			&lt;tr&gt;
-					&lt;th&gt;组件&lt;/th&gt;
-					&lt;th&gt;核心问题&lt;/th&gt;
-					&lt;th&gt;是否直接运行业务容器&lt;/th&gt;
+					&lt;th&gt;ReplicaSet 观察到的情况&lt;/th&gt;
+					&lt;th&gt;Deployment 的 READY&lt;/th&gt;
+					&lt;th&gt;ReplicaSet 控制器的动作&lt;/th&gt;
 			&lt;/tr&gt;
 	&lt;/thead&gt;
 	&lt;tbody&gt;
 			&lt;tr&gt;
-					&lt;td&gt;kube-apiserver&lt;/td&gt;
-					&lt;td&gt;谁可以读取和修改集群对象？&lt;/td&gt;
-					&lt;td&gt;否&lt;/td&gt;
+					&lt;td&gt;只有 2 个活跃 Pod，都已就绪&lt;/td&gt;
+					&lt;td&gt;&lt;code&gt;2/3&lt;/code&gt;&lt;/td&gt;
+					&lt;td&gt;请求创建 1 个 Pod&lt;/td&gt;
 			&lt;/tr&gt;
 			&lt;tr&gt;
-					&lt;td&gt;etcd&lt;/td&gt;
-					&lt;td&gt;集群状态保存在哪里？&lt;/td&gt;
-					&lt;td&gt;否&lt;/td&gt;
+					&lt;td&gt;已有 3 个活跃 Pod，其中 1 个正在拉取镜像&lt;/td&gt;
+					&lt;td&gt;&lt;code&gt;2/3&lt;/code&gt;&lt;/td&gt;
+					&lt;td&gt;副本数已满足，等待新 Pod 启动&lt;/td&gt;
 			&lt;/tr&gt;
 			&lt;tr&gt;
-					&lt;td&gt;kube-scheduler&lt;/td&gt;
-					&lt;td&gt;Pod 应该放到哪台 Node？&lt;/td&gt;
-					&lt;td&gt;否&lt;/td&gt;
-			&lt;/tr&gt;
-			&lt;tr&gt;
-					&lt;td&gt;kube-controller-manager&lt;/td&gt;
-					&lt;td&gt;怎样让实际状态接近期望状态？&lt;/td&gt;
-					&lt;td&gt;否&lt;/td&gt;
-			&lt;/tr&gt;
-			&lt;tr&gt;
-					&lt;td&gt;cloud-controller-manager&lt;/td&gt;
-					&lt;td&gt;怎样使用云平台资源？&lt;/td&gt;
-					&lt;td&gt;否，负责云资源协作&lt;/td&gt;
+					&lt;td&gt;3 个 Pod 都已就绪&lt;/td&gt;
+					&lt;td&gt;&lt;code&gt;3/3&lt;/code&gt;&lt;/td&gt;
+					&lt;td&gt;继续观察后续变化&lt;/td&gt;
 			&lt;/tr&gt;
 	&lt;/tbody&gt;
 &lt;/table&gt;
-&lt;p&gt;控制平面组件可以被部署为系统服务或静态 Pod，具体方式取决于安装工具和集群发行版。这里要把“组件怎么运行”和“组件负责什么”分开看。&lt;/p&gt;
-&lt;h2 id=&#34;四node-节点运行-pod-的地方&#34;&gt;四、Node 节点：运行 Pod 的地方
-&lt;/h2&gt;&lt;p&gt;Node 是集群中真正承载工作负载的机器，可以是虚拟机或物理机。每台 Node 至少需要 kubelet 和容器运行时；网络组件通常由 CNI 插件和 kube-proxy 等组件提供。&lt;/p&gt;
-&lt;h3 id=&#34;1-kubeletnode-上的代理&#34;&gt;1. kubelet：Node 上的代理
-&lt;/h3&gt;&lt;p&gt;kubelet 运行在每台 Node 上，负责让这台机器上的 Pod 处于期望状态。它会：&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;从 API Server 获取分配给本节点的 Pod 规格。&lt;/li&gt;
-&lt;li&gt;调用容器运行时创建、启动和停止容器。&lt;/li&gt;
-&lt;li&gt;挂载卷，执行探针，并上报 Pod 状态。&lt;/li&gt;
-&lt;li&gt;发现容器退出或探针失败后，按 Pod 的重启策略处理。&lt;/li&gt;
-&lt;/ul&gt;
-&lt;p&gt;注意 kubelet 不负责调度，它只管理被分配到本节点的 Pod。&lt;/p&gt;
-&lt;h3 id=&#34;2-容器运行时真正启动容器&#34;&gt;2. 容器运行时：真正启动容器
+&lt;p&gt;删除一个 Pod 只改变当前数量，ReplicaSet 会按原来的目标补建。如果要从三个副本缩到两个，应该把 Deployment 的 &lt;code&gt;replicas&lt;/code&gt; 改成 2。&lt;/p&gt;
+&lt;h3 id=&#34;cloud-controller-manager-对接云平台可选&#34;&gt;cloud-controller-manager 对接云平台（可选）
+&lt;/h3&gt;&lt;p&gt;在支持相应能力的云平台上，&lt;code&gt;cloud-controller-manager&lt;/code&gt; 可以同步云主机的节点信息、配置路由，或为 &lt;code&gt;LoadBalancer&lt;/code&gt; 类型的 Service 申请云负载均衡器。&lt;/p&gt;
+&lt;p&gt;云盘的动态创建、附加和挂载通常由 Kubernetes 存储组件、CSI（Container Storage Interface）驱动与 kubelet 协作完成。文末的本地示例用不到云平台组件。&lt;/p&gt;
+&lt;h2 id=&#34;node-上的组件如何运行-pod&#34;&gt;Node 上的组件如何运行 Pod
+&lt;/h2&gt;&lt;p&gt;Node 可以是物理机、虚拟机，也可以是 kind 用来模拟节点的容器。Pod 绑定到 Node 后，启动容器、接入网络、检查应用状态这些工作都发生在节点上。&lt;/p&gt;
+&lt;h3 id=&#34;kubelet-管理本机的-pod&#34;&gt;kubelet 管理本机的 Pod
+&lt;/h3&gt;&lt;p&gt;kubelet 通过 API Server 获取分配给本机的 Pod 规格，准备挂载卷，调用容器运行时启动容器，执行健康检查，再把状态上报给 API Server。它也能从本地清单启动静态 Pod，kubeadm 就用这种方式启动控制平面组件。&lt;/p&gt;
+&lt;p&gt;同样是 HTTP 检查失败，kubelet 怎么处理取决于配置了哪种探针。&lt;/p&gt;
+&lt;table&gt;
+	&lt;thead&gt;
+			&lt;tr&gt;
+					&lt;th&gt;探针&lt;/th&gt;
+					&lt;th&gt;检查的问题&lt;/th&gt;
+					&lt;th&gt;连续失败达到阈值后&lt;/th&gt;
+			&lt;/tr&gt;
+	&lt;/thead&gt;
+	&lt;tbody&gt;
+			&lt;tr&gt;
+					&lt;td&gt;&lt;code&gt;startupProbe&lt;/code&gt;&lt;/td&gt;
+					&lt;td&gt;应用完成启动了吗？&lt;/td&gt;
+					&lt;td&gt;kubelet 终止容器，随后按重启策略处理&lt;/td&gt;
+			&lt;/tr&gt;
+			&lt;tr&gt;
+					&lt;td&gt;&lt;code&gt;livenessProbe&lt;/code&gt;&lt;/td&gt;
+					&lt;td&gt;应用还能正常工作吗？&lt;/td&gt;
+					&lt;td&gt;kubelet 终止容器，随后按重启策略处理&lt;/td&gt;
+			&lt;/tr&gt;
+			&lt;tr&gt;
+					&lt;td&gt;&lt;code&gt;readinessProbe&lt;/code&gt;&lt;/td&gt;
+					&lt;td&gt;现在能接收请求吗？&lt;/td&gt;
+					&lt;td&gt;容器标为未就绪，Pod 的 Ready 条件变为 False，默认的 Service 转发会避开它&lt;/td&gt;
+			&lt;/tr&gt;
+	&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;配置了启动探针时，kubelet 会等它成功后再执行存活和就绪检查。文末的 Nginx 只配置了就绪探针。如果首页持续返回 503，容器会继续运行，kubelet 继续检查，等它恢复就绪后再接收新的 Service 流量。&lt;/p&gt;
+&lt;h3 id=&#34;容器运行时拉取镜像启动进程&#34;&gt;容器运行时拉取镜像、启动进程
 &lt;/h3&gt;&lt;p&gt;Kubernetes 通过 CRI（Container Runtime Interface）与容器运行时通信。常见运行时包括 containerd 和 CRI-O。&lt;/p&gt;
-&lt;p&gt;运行时负责拉取镜像、创建容器并管理容器的生命周期。现在的集群一般直接用 containerd 或 CRI-O，Node 上不需要装 Docker（早期是通过内置的 dockershim 对接 Docker Engine，1.24 已移除）。&lt;/p&gt;
-&lt;p&gt;这不影响用 Docker 构建的镜像：&lt;a class=&#34;link&#34; href=&#34;https://liusir521.github.io/p/docker-%E5%85%A5%E9%97%A8%E4%B8%8E%E5%AE%9E%E6%88%98%E4%BB%8E%E5%AE%B9%E5%99%A8%E5%88%B0-compose/&#34; &gt;Docker 入门与实战&lt;/a&gt;里 &lt;code&gt;docker build&lt;/code&gt; 出来的镜像符合 OCI 规范，推到镜像仓库后，containerd 和 CRI-O 都能直接拉取运行。&lt;/p&gt;
-&lt;h3 id=&#34;3-kube-proxyservice-流量转发&#34;&gt;3. kube-proxy：Service 流量转发
-&lt;/h3&gt;&lt;p&gt;kube-proxy 在 Node 上维护 Service 相关的转发规则，把访问 Service 虚拟地址的流量转发到后端 Pod。目前默认是 iptables 模式，较新的 Linux 内核上可以改用 nftables 模式（1.33 起 GA）。以前常见的 IPVS 模式已在 1.35 弃用。&lt;/p&gt;
-&lt;p&gt;它不是完整的网络插件。Pod IP 分配、跨 Node 路由和网络策略通常由 CNI 插件负责，例如 Calico、Cilium 或 Flannel；容器运行时创建 Pod 时会调用 CNI 插件配置网络。有些 CNI（例如 Cilium）还能用 eBPF 直接接管 Service 转发，这时集群中可以不运行 kube-proxy。具体组件取决于集群安装方案。&lt;/p&gt;
-&lt;h3 id=&#34;4-node-的资源与状态&#34;&gt;4. Node 的资源与状态
-&lt;/h3&gt;&lt;p&gt;Scheduler 根据 Node 的容量和可分配资源做决定。Node 不只是“能运行或不能运行”，还拥有一组状态和约束：&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;CPU、内存和临时存储容量。&lt;/li&gt;
-&lt;li&gt;Ready、MemoryPressure、DiskPressure 等条件。&lt;/li&gt;
-&lt;li&gt;labels，用于节点选择和拓扑分布。&lt;/li&gt;
-&lt;li&gt;taints，用于阻止不匹配的 Pod 被调度。&lt;/li&gt;
-&lt;/ul&gt;
-&lt;p&gt;常用检查命令：&lt;/p&gt;
+&lt;p&gt;早期 Kubernetes 通过内置的 dockershim 对接 Docker Engine，1.24 移除了这个适配层。在开发机上仍然可以用 &lt;code&gt;docker build&lt;/code&gt; 构建镜像。把兼容节点平台的镜像推到仓库后，节点上的 containerd 或 CRI-O 就可以拉取并运行它。&lt;/p&gt;
+&lt;h3 id=&#34;cni-配置-pod-网络kube-proxy-维护-service-转发规则&#34;&gt;CNI 配置 Pod 网络，kube-proxy 维护 Service 转发规则
+&lt;/h3&gt;&lt;p&gt;在常见的 Linux 集群里，运行时通过 CNI（Container Network Interface）调用网络插件，为 Pod 配置网络接口和 IP。网络方案还要解决不同节点上的 Pod 如何互通。Flannel、Calico 和 Cilium 都能提供 Pod 网络，NetworkPolicy 的支持取决于具体实现。&lt;/p&gt;
+&lt;p&gt;kube-proxy 监听 Service 以及记录后端地址和就绪状态的 EndpointSlice。它在节点上维护转发规则，让发往 Service 虚拟 IP 的连接到达可用的 Pod。Linux 上常见的实现有 iptables 和 nftables。一些集群使用 Cilium 的 eBPF 实现来接管这部分工作。&lt;/p&gt;
+&lt;h3 id=&#34;node-的资源与状态&#34;&gt;Node 的资源与状态
+&lt;/h3&gt;&lt;p&gt;有集群时，可以用下面两条命令查看节点。把 &lt;code&gt;NODE_NAME&lt;/code&gt; 换成第一条命令输出中的节点名。&lt;/p&gt;
 &lt;div class=&#34;highlight&#34;&gt;&lt;div class=&#34;chroma&#34;&gt;
 &lt;table class=&#34;lntable&#34;&gt;&lt;tr&gt;&lt;td class=&#34;lntd&#34;&gt;
 &lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code&gt;&lt;span class=&#34;lnt&#34;&gt;1
 &lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;2
-&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;3
 &lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
 &lt;td class=&#34;lntd&#34;&gt;
 &lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-bash&#34; data-lang=&#34;bash&#34;&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;kubectl get nodes
 &lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;kubectl describe node NODE_NAME
-&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;kubectl top node
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
 &lt;/div&gt;
-&lt;/div&gt;&lt;p&gt;&lt;code&gt;kubectl top&lt;/code&gt; 需要集群中安装 Metrics Server；没有它时，节点和 Pod 仍然可以运行，但不能直接通过这个命令查看资源使用率。&lt;/p&gt;
-&lt;h2 id=&#34;五podkubernetes-的基本运行单位&#34;&gt;五、Pod：Kubernetes 的基本运行单位
-&lt;/h2&gt;&lt;h3 id=&#34;pod-不是一个容器的别名&#34;&gt;Pod 不是“一个容器的别名”
-&lt;/h3&gt;&lt;p&gt;Pod 是 Kubernetes 可以创建和管理的最小部署单位。一个 Pod 可以包含一个或多个紧密协作的容器：&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;Pod 中的容器共享同一个网络命名空间。&lt;/li&gt;
-&lt;li&gt;它们通过 &lt;code&gt;localhost&lt;/code&gt; 访问同一个 Pod 内的其他容器端口。&lt;/li&gt;
-&lt;li&gt;它们可以共享挂载卷。&lt;/li&gt;
-&lt;li&gt;Pod 拥有自己的 IP，但这个 IP 会随着 Pod 重建而变化。&lt;/li&gt;
-&lt;/ul&gt;
-&lt;p&gt;最常见的做法是一个 Pod 运行一个主应用容器。多容器 Pod 适合日志代理、代理 sidecar 这类要和主容器紧密协作的进程，不相关的服务不应该塞进同一个 Pod。sidecar 从 1.33 起可以原生声明：写在 &lt;code&gt;initContainers&lt;/code&gt; 里并设置 &lt;code&gt;restartPolicy: Always&lt;/code&gt;，它会先于主容器启动，并在主容器退出后才停止。&lt;/p&gt;
+&lt;/div&gt;&lt;p&gt;在 &lt;code&gt;describe&lt;/code&gt; 输出里，&lt;code&gt;Conditions&lt;/code&gt; 记录 Ready、MemoryPressure、DiskPressure 等状态，&lt;code&gt;Allocatable&lt;/code&gt; 是可分配资源，&lt;code&gt;Allocated resources&lt;/code&gt; 汇总已分配 Pod 的请求和限制。要看实际用量，可以在提供资源指标 API 的集群上执行 &lt;code&gt;kubectl top node&lt;/code&gt;，常见的指标来源是 Metrics Server。&lt;/p&gt;
+&lt;h3 id=&#34;一个组件停了nginx-还能访问吗&#34;&gt;一个组件停了，Nginx 还能访问吗？
+&lt;/h3&gt;&lt;p&gt;假设两个副本已经在运行，节点、业务网络和转发规则都正常。下面分别考虑某个组件整体不可用的情况。&lt;/p&gt;
+&lt;table&gt;
+	&lt;thead&gt;
+			&lt;tr&gt;
+					&lt;th&gt;故障&lt;/th&gt;
+					&lt;th&gt;已经运行的副本&lt;/th&gt;
+					&lt;th&gt;新部署或故障恢复&lt;/th&gt;
+			&lt;/tr&gt;
+	&lt;/thead&gt;
+	&lt;tbody&gt;
+			&lt;tr&gt;
+					&lt;td&gt;Scheduler 停止&lt;/td&gt;
+					&lt;td&gt;继续在原节点运行&lt;/td&gt;
+					&lt;td&gt;新建的普通 Pod 等待调度&lt;/td&gt;
+			&lt;/tr&gt;
+			&lt;tr&gt;
+					&lt;td&gt;Controller Manager 停止&lt;/td&gt;
+					&lt;td&gt;kubelet 仍可按策略重启本地容器&lt;/td&gt;
+					&lt;td&gt;ReplicaSet 暂时无法补建被删的 Pod，后端列表也可能过期&lt;/td&gt;
+			&lt;/tr&gt;
+			&lt;tr&gt;
+					&lt;td&gt;API Server 不可用&lt;/td&gt;
+					&lt;td&gt;现有进程和已生效的转发规则通常还能工作&lt;/td&gt;
+					&lt;td&gt;&lt;code&gt;kubectl&lt;/code&gt; 请求失败，组件无法通过 API 协调变更&lt;/td&gt;
+			&lt;/tr&gt;
+			&lt;tr&gt;
+					&lt;td&gt;etcd 失去多数派&lt;/td&gt;
+					&lt;td&gt;已启动的容器通常能继续运行&lt;/td&gt;
+					&lt;td&gt;集群状态写入受阻，新的部署和调度无法正常推进&lt;/td&gt;
+			&lt;/tr&gt;
+			&lt;tr&gt;
+					&lt;td&gt;某台节点的 kubelet 停止&lt;/td&gt;
+					&lt;td&gt;本机进程可能继续运行，探针和状态上报中断&lt;/td&gt;
+					&lt;td&gt;节点失联后，控制平面会标记异常。能否在别处补建取决于驱逐时机、可用节点和调度条件&lt;/td&gt;
+			&lt;/tr&gt;
+	&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;所以即使 &lt;code&gt;kubectl get pods&lt;/code&gt; 一时失败，用户仍可能打开 Nginx 首页。要判断影响范围，可以分别检查 Kubernetes API 和应用入口。&lt;/p&gt;
+&lt;h2 id=&#34;为什么-kubernetes-以-pod-为调度单位&#34;&gt;为什么 Kubernetes 以 Pod 为调度单位
+&lt;/h2&gt;&lt;p&gt;&lt;strong&gt;Pod 是 Kubernetes 创建和管理的最小部署单元。&lt;/strong&gt; 最常见的 Pod 里只有一个应用容器。多个容器需要在同一台机器上紧密协作时，Pod 还可以表达它们之间的运行约束。&lt;/p&gt;
+&lt;h3 id=&#34;两个进程什么时候适合放在一起&#34;&gt;两个进程什么时候适合放在一起？
+&lt;/h3&gt;&lt;p&gt;假设 Nginx 用来提供一个静态网站，另一个小程序定期同步最新页面。每个 Nginx 副本都需要一份本地文件，也都需要一个同步程序。把它们放进同一个 Pod，调度器就会把两个容器一起放到同一台 Node 上，扩容时每个新副本也自带同步程序。这种辅助容器常被称为 &lt;strong&gt;Sidecar&lt;/strong&gt;。&lt;/p&gt;
 &lt;pre class=&#34;mermaid&#34;&gt;
   flowchart LR
-    subgraph Pod[Pod：共享网络与生命周期]
-        App[应用容器&amp;lt;br&amp;gt;:8080]
-        Sidecar[Sidecar 容器&amp;lt;br&amp;gt;日志或代理]
-        Vol[(共享卷)]
-        App --- Vol
-        Sidecar --- Vol
+    subgraph Pod[一个 Pod]
+        Sync[同步程序] --&amp;gt;|写入页面| Vol[(emptyDir)]
+        Vol --&amp;gt;|只读挂载| App[Nginx]
+        Sync -.-&amp;gt;|localhost:80 检查首页| App
     end
-    App -.localhost.-&amp;gt; Sidecar
-    Service[Service 稳定地址] --&amp;gt; Pod
 &lt;/pre&gt;
 
-&lt;h3 id=&#34;pod-的生命周期&#34;&gt;Pod 的生命周期
-&lt;/h3&gt;&lt;p&gt;Pod 不是永久服务器。它可能因为发布、驱逐、节点故障或配置变化而被删除并重新创建。重新创建后的 Pod 通常拥有新的 IP 和 UID，所以 Pod IP 不能当作稳定地址，数据也不能只写在容器可写层里。&lt;/p&gt;
-&lt;p&gt;Pod 的阶段（&lt;code&gt;status.phase&lt;/code&gt;）只有下面五种：&lt;/p&gt;
+&lt;p&gt;两个容器&lt;strong&gt;共享网络命名空间&lt;/strong&gt;，使用同一个 Pod IP 和端口空间。同步程序可以通过 &lt;code&gt;localhost:80&lt;/code&gt; 访问 Nginx。如果两个进程都尝试独占监听 &lt;code&gt;0.0.0.0:80&lt;/code&gt;，后启动的那个会遇到端口冲突。&lt;/p&gt;
+&lt;p&gt;每个容器有自己的根文件系统。要&lt;strong&gt;共享文件&lt;/strong&gt;，可以在两个容器里挂载同一个 &lt;code&gt;emptyDir&lt;/code&gt; 卷，同步程序负责写入，Nginx 从自己的挂载路径读取。卷会跨容器重启保留，Pod 被移除时则随之清理。&lt;/p&gt;
+&lt;p&gt;同一组容器也会一起扩缩容。如果几个网站共用一个数据库，扩容网站时通常只希望增加 Web 副本，这时数据库就适合独立部署。&lt;/p&gt;
+&lt;h3 id=&#34;pause-容器如何维持共享网络&#34;&gt;Pause 容器如何维持共享网络
+&lt;/h3&gt;&lt;p&gt;容器都能独立重启，那 Nginx 退出后，谁来保留 Pod 的网络环境？&lt;/p&gt;
+&lt;p&gt;在常见的 Linux + containerd 实现中，kubelet 先通过 CRI 请求运行时创建 &lt;strong&gt;Pod 沙箱（Pod Sandbox）&lt;/strong&gt;。运行时准备网络命名空间，调用 CNI 插件配置网络，并通过一个很小的基础容器（常叫 &lt;code&gt;pause&lt;/code&gt;）持有命名空间。业务容器启动时加入这个网络环境。&lt;/p&gt;
+&lt;p&gt;只要沙箱还在，kubelet 就能在同一个网络环境里重启 Nginx，同步程序可以继续工作。&lt;code&gt;pause&lt;/code&gt; 是运行时的实现细节，应用清单里只需要声明业务和辅助容器。&lt;/p&gt;
+&lt;h3 id=&#34;如何区分容器重启与-pod-替换&#34;&gt;如何区分容器重启与 Pod 替换
+&lt;/h3&gt;&lt;table&gt;
+	&lt;thead&gt;
+			&lt;tr&gt;
+					&lt;th&gt;发生了什么&lt;/th&gt;
+					&lt;th&gt;Pod 的 UID&lt;/th&gt;
+					&lt;th&gt;观察到的现象&lt;/th&gt;
+			&lt;/tr&gt;
+	&lt;/thead&gt;
+	&lt;tbody&gt;
+			&lt;tr&gt;
+					&lt;td&gt;容器退出，kubelet 在原 Pod 内重启它&lt;/td&gt;
+					&lt;td&gt;保持原值&lt;/td&gt;
+					&lt;td&gt;对应容器的重启次数通常增加，原来的 &lt;code&gt;emptyDir&lt;/code&gt; 还在&lt;/td&gt;
+			&lt;/tr&gt;
+			&lt;tr&gt;
+					&lt;td&gt;Pod 被删除，ReplicaSet 补建一个 Pod&lt;/td&gt;
+					&lt;td&gt;新对象一定获得新 UID&lt;/td&gt;
+					&lt;td&gt;新副本重新调度，拥有自己的重启计数和新建的 &lt;code&gt;emptyDir&lt;/code&gt;&lt;/td&gt;
+			&lt;/tr&gt;
+	&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;&lt;strong&gt;判断是不是同一个 Pod，最可靠的是看 &lt;code&gt;metadata.uid&lt;/code&gt;。&lt;/strong&gt; 名字和 IP 都可能被复用。节点失效时，已经绑定的 Pod 也不会带着原来的 UID 移动到另一台节点上。&lt;/p&gt;
+&lt;h3 id=&#34;running-和-ready-有什么区别&#34;&gt;Running 和 Ready 有什么区别？
+&lt;/h3&gt;&lt;p&gt;Pod 的 &lt;code&gt;status.phase&lt;/code&gt; 记录整个 Pod 所处的阶段，一共有五种取值。&lt;/p&gt;
 &lt;table&gt;
 	&lt;thead&gt;
 			&lt;tr&gt;
@@ -342,11 +359,11 @@
 			&lt;/tr&gt;
 			&lt;tr&gt;
 					&lt;td&gt;Running&lt;/td&gt;
-					&lt;td&gt;Pod 已绑定 Node，至少有容器正在运行或启动中&lt;/td&gt;
+					&lt;td&gt;Pod 已绑定 Node，所有容器都已创建，至少一个容器正在运行、启动或重启&lt;/td&gt;
 			&lt;/tr&gt;
 			&lt;tr&gt;
 					&lt;td&gt;Succeeded&lt;/td&gt;
-					&lt;td&gt;Pod 中的容器都以成功状态结束&lt;/td&gt;
+					&lt;td&gt;全部容器成功结束，且不会再重启&lt;/td&gt;
 			&lt;/tr&gt;
 			&lt;tr&gt;
 					&lt;td&gt;Failed&lt;/td&gt;
@@ -358,51 +375,67 @@
 			&lt;/tr&gt;
 	&lt;/tbody&gt;
 &lt;/table&gt;
-&lt;p&gt;&lt;code&gt;READY&lt;/code&gt; 列表示 Pod 中已经通过就绪检查的容器数量，不等于容器进程“还活着”。一个进程存活但尚未准备好接收请求时，应该保持未就绪，避免 Service 把流量发送过去。&lt;/p&gt;
+&lt;p&gt;&lt;code&gt;kubectl get pods&lt;/code&gt; 的 &lt;code&gt;READY&lt;/code&gt; 列显示已就绪的容器数与总数。以只有一个 Nginx 容器的 Pod 为例，进程已经运行时可以看到 &lt;code&gt;Running 0/1&lt;/code&gt;。等就绪探针通过，才会变成 &lt;code&gt;Running 1/1&lt;/code&gt;。在这个没有额外就绪条件的例子里，此时 Pod 也就绪了。&lt;/p&gt;
 &lt;h3 id=&#34;pod-的-ip-与-service&#34;&gt;Pod 的 IP 与 Service
-&lt;/h3&gt;&lt;p&gt;Pod IP 用于集群内部通信，但它不是服务发现地址。扩容或重建会让后端 Pod 集合变化，客户端不应该写死某个 Pod IP。&lt;/p&gt;
-&lt;p&gt;Service 通过 Selector 找到一组标签匹配的 Pod，并提供稳定的虚拟地址与 DNS 名称：&lt;/p&gt;
+&lt;/h3&gt;&lt;p&gt;在文末的示例里，两个 Pod 都有 &lt;code&gt;app: web&lt;/code&gt; 标签，Service 的 &lt;code&gt;selector&lt;/code&gt; 也写了 &lt;code&gt;app: web&lt;/code&gt;。EndpointSlice 控制器根据这个选择器找到同一命名空间下匹配的 Pod，并把地址、端口和就绪状态写入 EndpointSlice。&lt;/p&gt;
 &lt;div class=&#34;highlight&#34;&gt;&lt;div class=&#34;chroma&#34;&gt;
 &lt;table class=&#34;lntable&#34;&gt;&lt;tr&gt;&lt;td class=&#34;lntd&#34;&gt;
 &lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code&gt;&lt;span class=&#34;lnt&#34;&gt;1
 &lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;2
 &lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;3
 &lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;4
+&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;5
 &lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
 &lt;td class=&#34;lntd&#34;&gt;
-&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-text&#34; data-lang=&#34;text&#34;&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;客户端 → web.default.svc.cluster.local:80
-&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;                    ↓ Service Selector
-&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;             web-xxxxx Pod:8080
-&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;             web-yyyyy Pod:8080
+&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-text&#34; data-lang=&#34;text&#34;&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;集群内客户端请求 http://web
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;       ↓ 集群 DNS 解析
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;Service 的 ClusterIP:80
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;       ↓ 节点上的转发规则选择一个就绪后端
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;某个 Pod 的 IP:80
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
 &lt;/div&gt;
-&lt;/div&gt;&lt;p&gt;在同一个 Namespace 中，通常可以直接使用 Service 名称，例如 &lt;code&gt;http://web:80&lt;/code&gt;。Service 的 &lt;code&gt;port&lt;/code&gt; 是客户端访问的端口，&lt;code&gt;targetPort&lt;/code&gt; 是后端容器监听的端口，两者可以不同：上图中 Service 端口是 80，Pod 监听 8080；第六节的 Nginx 示例两者都是 80。&lt;/p&gt;
+&lt;/div&gt;&lt;p&gt;对于这样的 ClusterIP Service，同一命名空间里的客户端通常直接访问 &lt;code&gt;http://web&lt;/code&gt;。只要保留这个 Service，替换后端 Pod 时客户端仍可以沿用原来的名称和虚拟 IP。转发规则更新后，新连接就能到达新副本。已经建立的 TCP 连接仍然依赖原来的后端。&lt;/p&gt;
 &lt;h3 id=&#34;pod-与工作负载对象的关系&#34;&gt;Pod 与工作负载对象的关系
-&lt;/h3&gt;&lt;p&gt;生产环境通常不直接创建裸 Pod，而是使用更高层的工作负载对象：&lt;/p&gt;
+&lt;/h3&gt;&lt;p&gt;应用的运行方式决定了由谁管理 Pod。&lt;/p&gt;
 &lt;ul&gt;
 &lt;li&gt;Deployment 管理无状态应用的 ReplicaSet 和 Pod。&lt;/li&gt;
 &lt;li&gt;StatefulSet 管理需要稳定身份和持久存储的副本。&lt;/li&gt;
 &lt;li&gt;DaemonSet 确保每个符合条件的 Node 运行一个 Pod 副本。&lt;/li&gt;
 &lt;li&gt;Job 和 CronJob 管理一次性或定时任务。&lt;/li&gt;
 &lt;/ul&gt;
-&lt;p&gt;这些对象最终都会创建 Pod，但它们负责的生命周期不同。删除由 Deployment 管理的 Pod，Deployment 会通过 ReplicaSet 补回副本；直接删除裸 Pod 就真的没了，没有上层对象会把它补回来。&lt;/p&gt;
-&lt;h2 id=&#34;六用一个最小示例把对象连起来&#34;&gt;六、用一个最小示例把对象连起来
-&lt;/h2&gt;&lt;p&gt;下面用一个最小示例把前面的对象串起来：两个 Nginx Pod 加一个 Service，不依赖业务代码。&lt;/p&gt;
-&lt;p&gt;动手前需要一个集群。我这里用 &lt;a class=&#34;link&#34; href=&#34;https://kind.sigs.k8s.io/&#34;  target=&#34;_blank&#34; rel=&#34;noopener&#34;
-    &gt;kind&lt;/a&gt;：它用 Docker 容器模拟 Kubernetes 节点，正好复用之前装好的 Docker；用 Docker Desktop 的话，也可以直接在设置里打开内置的 Kubernetes。先按&lt;a class=&#34;link&#34; href=&#34;https://kubernetes.io/docs/tasks/tools/&#34;  target=&#34;_blank&#34; rel=&#34;noopener&#34;
-    &gt;官方文档&lt;/a&gt;装好 &lt;code&gt;kubectl&lt;/code&gt; 和 &lt;code&gt;kind&lt;/code&gt;，再执行：&lt;/p&gt;
+&lt;p&gt;如果直接创建一个独立的 Pod，kubelet 可以按策略重启其中的容器。删除这个 Pod 对象后，集群里就失去了维持这个实例的声明。下面的实验把副本数写在 Deployment 里，删掉一个 Pod 之后依然有控制器负责补回副本。&lt;/p&gt;
+&lt;h2 id=&#34;web-lab&#34;&gt;在 kind 里观察两个 Nginx 副本
+&lt;/h2&gt;&lt;h3 id=&#34;创建单节点集群&#34;&gt;创建单节点集群
+&lt;/h3&gt;&lt;p&gt;本次实验使用 kind v0.33.0 和 Kubernetes v1.37.0。准备两个 Bash 或 Zsh 终端，启动 Docker，安装 &lt;a class=&#34;link&#34; href=&#34;https://kind.sigs.k8s.io/docs/user/quick-start/&#34;  target=&#34;_blank&#34; rel=&#34;noopener&#34;
+    &gt;kind&lt;/a&gt; 和 &lt;a class=&#34;link&#34; href=&#34;https://kubernetes.io/zh-cn/docs/tasks/tools/&#34;  target=&#34;_blank&#34; rel=&#34;noopener&#34;
+    &gt;kubectl&lt;/a&gt;。kind 会用 Docker 容器模拟节点。首次创建需要下载节点镜像。&lt;/p&gt;
 &lt;div class=&#34;highlight&#34;&gt;&lt;div class=&#34;chroma&#34;&gt;
 &lt;table class=&#34;lntable&#34;&gt;&lt;tr&gt;&lt;td class=&#34;lntd&#34;&gt;
 &lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code&gt;&lt;span class=&#34;lnt&#34;&gt;1
 &lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;2
+&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;3
 &lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
 &lt;td class=&#34;lntd&#34;&gt;
-&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-bash&#34; data-lang=&#34;bash&#34;&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;kind create cluster --name k8s-lab
+&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-bash&#34; data-lang=&#34;bash&#34;&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;kind create cluster --name k8s-lab --wait 90s
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;kubectl config current-context
 &lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;kubectl get nodes
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
 &lt;/div&gt;
-&lt;/div&gt;&lt;p&gt;首次创建要拉取节点镜像，等节点的 &lt;code&gt;STATUS&lt;/code&gt; 变成 &lt;code&gt;Ready&lt;/code&gt; 就可以继续。kind 默认只有一个节点，ROLES 显示 &lt;code&gt;control-plane&lt;/code&gt;，控制平面组件和业务 Pod 跑在同一个节点上，也就是前面说的单机学习集群。第四节的检查命令也可以在这个集群中执行。&lt;/p&gt;
-&lt;p&gt;保存为 &lt;code&gt;web.yaml&lt;/code&gt;：&lt;/p&gt;
+&lt;/div&gt;&lt;div class=&#34;highlight&#34;&gt;&lt;div class=&#34;chroma&#34;&gt;
+&lt;table class=&#34;lntable&#34;&gt;&lt;tr&gt;&lt;td class=&#34;lntd&#34;&gt;
+&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code&gt;&lt;span class=&#34;lnt&#34;&gt;1
+&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;2
+&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;3
+&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
+&lt;td class=&#34;lntd&#34;&gt;
+&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-text&#34; data-lang=&#34;text&#34;&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;kind-k8s-lab
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;NAME                    STATUS   ROLES           AGE   VERSION
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;k8s-lab-control-plane   Ready    control-plane   52s   v1.37.0
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
+&lt;/div&gt;
+&lt;/div&gt;&lt;p&gt;两个终端的 &lt;code&gt;kubectl config current-context&lt;/code&gt; 都应显示 &lt;code&gt;kind-k8s-lab&lt;/code&gt;。下文使用新集群的 &lt;code&gt;default&lt;/code&gt; 命名空间。这里唯一的节点同时运行控制平面组件和业务 Pod，用 &lt;code&gt;kubectl get pods -n kube-system -o wide&lt;/code&gt; 就能找到前面讲过的组件。&lt;/p&gt;
+&lt;h3 id=&#34;在同一份清单中声明-deployment-和-service&#34;&gt;在同一份清单中声明 Deployment 和 Service
+&lt;/h3&gt;&lt;p&gt;将下面的内容保存为 &lt;code&gt;web.yaml&lt;/code&gt;。先看 &lt;code&gt;replicas: 2&lt;/code&gt; 和三处 &lt;code&gt;app: web&lt;/code&gt;。Pod 模板给每个副本打上标签，Deployment 的选择器要和模板标签匹配，Service 也通过这个标签找到后端。&lt;/p&gt;
 &lt;div class=&#34;highlight&#34;&gt;&lt;div class=&#34;chroma&#34;&gt;
 &lt;table class=&#34;lntable&#34;&gt;&lt;tr&gt;&lt;td class=&#34;lntd&#34;&gt;
 &lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code&gt;&lt;span class=&#34;lnt&#34;&gt; 1
@@ -497,9 +530,112 @@
 &lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;&lt;span class=&#34;w&#34;&gt;      &lt;/span&gt;&lt;span class=&#34;nt&#34;&gt;targetPort&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;:&lt;/span&gt;&lt;span class=&#34;w&#34;&gt; &lt;/span&gt;&lt;span class=&#34;l&#34;&gt;http&lt;/span&gt;&lt;span class=&#34;w&#34;&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
 &lt;/div&gt;
-&lt;/div&gt;&lt;p&gt;&lt;code&gt;resources.requests&lt;/code&gt; 就是第三节提到的调度依据：Scheduler 按 requests 而不是实时用量判断 Node 能否容纳这个 Pod。&lt;code&gt;limits.memory&lt;/code&gt; 是容器可用内存的上限，超出后容器会被 OOM Kill。&lt;/p&gt;
-&lt;h3 id=&#34;创建和观察&#34;&gt;创建和观察
+&lt;/div&gt;&lt;p&gt;读这份清单时，我会把三个字段和运行结果对起来。&lt;/p&gt;
+&lt;table&gt;
+	&lt;thead&gt;
+			&lt;tr&gt;
+					&lt;th&gt;字段&lt;/th&gt;
+					&lt;th&gt;在本例中的含义&lt;/th&gt;
+			&lt;/tr&gt;
+	&lt;/thead&gt;
+	&lt;tbody&gt;
+			&lt;tr&gt;
+					&lt;td&gt;&lt;code&gt;resources.requests&lt;/code&gt;&lt;/td&gt;
+					&lt;td&gt;每个副本请求 0.05 核 CPU 和 64 MiB 内存。调度器为这两个副本合计计算 0.1 核和 128 MiB&lt;/td&gt;
+			&lt;/tr&gt;
+			&lt;tr&gt;
+					&lt;td&gt;&lt;code&gt;limits.memory&lt;/code&gt;&lt;/td&gt;
+					&lt;td&gt;每个容器限制为 128 MiB。Linux 内核会尝试回收内存，分配请求仍无法满足时可能触发 OOM 终止进程&lt;/td&gt;
+			&lt;/tr&gt;
+			&lt;tr&gt;
+					&lt;td&gt;&lt;code&gt;targetPort: http&lt;/code&gt;&lt;/td&gt;
+					&lt;td&gt;Service 的 &lt;code&gt;port: 80&lt;/code&gt; 是访问端口。后端端口名 &lt;code&gt;http&lt;/code&gt; 对应容器的 80 端口，就绪探针也用这个名字&lt;/td&gt;
+			&lt;/tr&gt;
+	&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;h3 id=&#34;部署应用记录-pod-和-service-的地址&#34;&gt;部署应用，记录 Pod 和 Service 的地址
 &lt;/h3&gt;&lt;div class=&#34;highlight&#34;&gt;&lt;div class=&#34;chroma&#34;&gt;
+&lt;table class=&#34;lntable&#34;&gt;&lt;tr&gt;&lt;td class=&#34;lntd&#34;&gt;
+&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code&gt;&lt;span class=&#34;lnt&#34;&gt;1
+&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;2
+&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;3
+&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;4
+&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;5
+&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;6
+&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
+&lt;td class=&#34;lntd&#34;&gt;
+&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-bash&#34; data-lang=&#34;bash&#34;&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;kubectl apply -f web.yaml
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;kubectl rollout status deployment/web --timeout&lt;span class=&#34;o&#34;&gt;=&lt;/span&gt;120s
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;kubectl get deploy,rs
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;kubectl get pods -l &lt;span class=&#34;nv&#34;&gt;app&lt;/span&gt;&lt;span class=&#34;o&#34;&gt;=&lt;/span&gt;web -o wide
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;kubectl get service web
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;kubectl get endpointslices -l kubernetes.io/service-name&lt;span class=&#34;o&#34;&gt;=&lt;/span&gt;web
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
+&lt;/div&gt;
+&lt;/div&gt;&lt;p&gt;下面是本次运行的部分输出，名称后缀、IP 和耗时会随环境变化。&lt;/p&gt;
+&lt;div class=&#34;highlight&#34;&gt;&lt;div class=&#34;chroma&#34;&gt;
+&lt;table class=&#34;lntable&#34;&gt;&lt;tr&gt;&lt;td class=&#34;lntd&#34;&gt;
+&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code&gt;&lt;span class=&#34;lnt&#34;&gt; 1
+&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt; 2
+&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt; 3
+&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt; 4
+&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt; 5
+&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt; 6
+&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt; 7
+&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt; 8
+&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt; 9
+&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;10
+&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;11
+&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
+&lt;td class=&#34;lntd&#34;&gt;
+&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-text&#34; data-lang=&#34;text&#34;&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;NAME                  READY   UP-TO-DATE   AVAILABLE   AGE
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;deployment.apps/web   2/2     2            2           55s
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;NAME                            DESIRED   CURRENT   READY   AGE
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;replicaset.apps/web-d87b46594   2         2         2       55s
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;NAME   TYPE        CLUSTER-IP     EXTERNAL-IP   PORT(S)   AGE
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;web    ClusterIP   10.96.227.12   &amp;lt;none&amp;gt;        80/TCP    55s
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;NAME        ADDRESSTYPE   PORTS   ENDPOINTS               AGE
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;web-jtnfx   IPv4          80      10.244.0.6,10.244.0.5   55s
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
+&lt;/div&gt;
+&lt;/div&gt;&lt;p&gt;Deployment 的 &lt;code&gt;READY&lt;/code&gt; 已经是 &lt;code&gt;2/2&lt;/code&gt;。ReplicaSet 那一行的 &lt;code&gt;DESIRED&lt;/code&gt;、&lt;code&gt;CURRENT&lt;/code&gt;、&lt;code&gt;READY&lt;/code&gt; 分别对应期望副本数、当前副本数和就绪副本数。把 EndpointSlice 中的两个地址和 &lt;code&gt;kubectl get pods -o wide&lt;/code&gt; 的 IP 列对照，就能找到各自对应的 Pod。&lt;/p&gt;
+&lt;p&gt;如果等待超时，先看 &lt;code&gt;kubectl describe pod -l app=web&lt;/code&gt; 末尾的 Events。&lt;code&gt;kubectl get pods&lt;/code&gt; 的 &lt;code&gt;STATUS&lt;/code&gt; 列还会显示容器等待的原因，例如创建中的 &lt;code&gt;ContainerCreating&lt;/code&gt;、拉取镜像失败后的 &lt;code&gt;ImagePullBackOff&lt;/code&gt; 和反复崩溃后的 &lt;code&gt;CrashLoopBackOff&lt;/code&gt;。这些提示比 &lt;code&gt;status.phase&lt;/code&gt; 更具体。&lt;/p&gt;
+&lt;h3 id=&#34;从集群内访问-service&#34;&gt;从集群内访问 Service
+&lt;/h3&gt;&lt;p&gt;本例的 Nginx Alpine 镜像里有 &lt;code&gt;wget&lt;/code&gt;。用 &lt;code&gt;kubectl exec&lt;/code&gt; 在其中一个副本里发起请求，目标写成 Service 的名称 &lt;code&gt;web&lt;/code&gt;。&lt;/p&gt;
+&lt;div class=&#34;highlight&#34;&gt;&lt;div class=&#34;chroma&#34;&gt;
+&lt;table class=&#34;lntable&#34;&gt;&lt;tr&gt;&lt;td class=&#34;lntd&#34;&gt;
+&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code&gt;&lt;span class=&#34;lnt&#34;&gt;1
+&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
+&lt;td class=&#34;lntd&#34;&gt;
+&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-bash&#34; data-lang=&#34;bash&#34;&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;kubectl &lt;span class=&#34;nb&#34;&gt;exec&lt;/span&gt; deployment/web -- wget -qO- http://web
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
+&lt;/div&gt;
+&lt;/div&gt;&lt;p&gt;返回的 HTML 里可以看到 &lt;code&gt;&amp;lt;title&amp;gt;Welcome to nginx!&amp;lt;/title&amp;gt;&lt;/code&gt;。这次请求用到了集群 DNS 和 Service 转发。两个副本返回相同的首页，单看页面内容还分辨不出哪一个副本处理了请求。&lt;/p&gt;
+&lt;p&gt;也可以在本机打开首页。终端 A 执行端口转发，看到 &lt;code&gt;Forwarding from 127.0.0.1:18080&lt;/code&gt; 后，在终端 B 执行 &lt;code&gt;curl http://127.0.0.1:18080&lt;/code&gt;。&lt;/p&gt;
+&lt;div class=&#34;highlight&#34;&gt;&lt;div class=&#34;chroma&#34;&gt;
+&lt;table class=&#34;lntable&#34;&gt;&lt;tr&gt;&lt;td class=&#34;lntd&#34;&gt;
+&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code&gt;&lt;span class=&#34;lnt&#34;&gt;1
+&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
+&lt;td class=&#34;lntd&#34;&gt;
+&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-bash&#34; data-lang=&#34;bash&#34;&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;kubectl port-forward service/web 18080:80
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
+&lt;/div&gt;
+&lt;/div&gt;&lt;p&gt;这里的 &lt;code&gt;port-forward&lt;/code&gt; 会选择单个 Pod 建立隧道，绕过 ClusterIP 的转发规则。如果选中的 Pod 被删除，隧道也会断开。看完首页，在终端 A 按 &lt;code&gt;Ctrl+C&lt;/code&gt; 结束转发。&lt;/p&gt;
+&lt;h3 id=&#34;删除一个-pod观察-replicaset-补建副本&#34;&gt;删除一个 Pod，观察 ReplicaSet 补建副本
+&lt;/h3&gt;&lt;p&gt;&lt;strong&gt;终端 A&lt;/strong&gt; 先开始监听。等两个副本都显示 &lt;code&gt;1/1&lt;/code&gt;，保持窗口打开。&lt;/p&gt;
+&lt;div class=&#34;highlight&#34;&gt;&lt;div class=&#34;chroma&#34;&gt;
+&lt;table class=&#34;lntable&#34;&gt;&lt;tr&gt;&lt;td class=&#34;lntd&#34;&gt;
+&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code&gt;&lt;span class=&#34;lnt&#34;&gt;1
+&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
+&lt;td class=&#34;lntd&#34;&gt;
+&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-bash&#34; data-lang=&#34;bash&#34;&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;kubectl get pods -l &lt;span class=&#34;nv&#34;&gt;app&lt;/span&gt;&lt;span class=&#34;o&#34;&gt;=&lt;/span&gt;web --watch
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
+&lt;/div&gt;
+&lt;/div&gt;&lt;p&gt;&lt;strong&gt;终端 B&lt;/strong&gt; 先记下两个 Pod 的 UID 和 IP，再取列表中第一个 Pod 的名称，只删除这一个副本。&lt;/p&gt;
+&lt;div class=&#34;highlight&#34;&gt;&lt;div class=&#34;chroma&#34;&gt;
 &lt;table class=&#34;lntable&#34;&gt;&lt;tr&gt;&lt;td class=&#34;lntd&#34;&gt;
 &lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code&gt;&lt;span class=&#34;lnt&#34;&gt;1
 &lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;2
@@ -507,59 +643,82 @@
 &lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;4
 &lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
 &lt;td class=&#34;lntd&#34;&gt;
-&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-bash&#34; data-lang=&#34;bash&#34;&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;kubectl apply -f web.yaml
-&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;kubectl get deployment web
-&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;kubectl get pods -l &lt;span class=&#34;nv&#34;&gt;app&lt;/span&gt;&lt;span class=&#34;o&#34;&gt;=&lt;/span&gt;web -o wide
-&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;kubectl get service web
+&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-bash&#34; data-lang=&#34;bash&#34;&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;kubectl get pods -l &lt;span class=&#34;nv&#34;&gt;app&lt;/span&gt;&lt;span class=&#34;o&#34;&gt;=&lt;/span&gt;web &lt;span class=&#34;se&#34;&gt;\
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;  -o &lt;span class=&#34;s1&#34;&gt;&amp;#39;custom-columns=NAME:.metadata.name,UID:.metadata.uid,IP:.status.podIP,RESTARTS:.status.containerStatuses[0].restartCount&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;&lt;span class=&#34;nv&#34;&gt;POD&lt;/span&gt;&lt;span class=&#34;o&#34;&gt;=&lt;/span&gt;&lt;span class=&#34;k&#34;&gt;$(&lt;/span&gt;kubectl get pods -l &lt;span class=&#34;nv&#34;&gt;app&lt;/span&gt;&lt;span class=&#34;o&#34;&gt;=&lt;/span&gt;web -o &lt;span class=&#34;nv&#34;&gt;jsonpath&lt;/span&gt;&lt;span class=&#34;o&#34;&gt;=&lt;/span&gt;&lt;span class=&#34;s1&#34;&gt;&amp;#39;{.items[0].metadata.name}&amp;#39;&lt;/span&gt;&lt;span class=&#34;k&#34;&gt;)&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;kubectl delete pod &lt;span class=&#34;s2&#34;&gt;&amp;#34;&lt;/span&gt;&lt;span class=&#34;nv&#34;&gt;$POD&lt;/span&gt;&lt;span class=&#34;s2&#34;&gt;&amp;#34;&lt;/span&gt; --wait&lt;span class=&#34;o&#34;&gt;=&lt;/span&gt;&lt;span class=&#34;nb&#34;&gt;false&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
 &lt;/div&gt;
-&lt;/div&gt;&lt;p&gt;预期 Deployment 的 &lt;code&gt;READY&lt;/code&gt; 最终为 &lt;code&gt;2/2&lt;/code&gt;，两个 Pod 都进入 &lt;code&gt;Running&lt;/code&gt;，Service 获得 ClusterIP。镜像首次拉取需要时间，等待期间可以执行：&lt;/p&gt;
-&lt;div class=&#34;highlight&#34;&gt;&lt;div class=&#34;chroma&#34;&gt;
-&lt;table class=&#34;lntable&#34;&gt;&lt;tr&gt;&lt;td class=&#34;lntd&#34;&gt;
-&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code&gt;&lt;span class=&#34;lnt&#34;&gt;1
-&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;2
-&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
-&lt;td class=&#34;lntd&#34;&gt;
-&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-bash&#34; data-lang=&#34;bash&#34;&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;kubectl rollout status deployment/web
-&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;kubectl describe pod -l &lt;span class=&#34;nv&#34;&gt;app&lt;/span&gt;&lt;span class=&#34;o&#34;&gt;=&lt;/span&gt;web
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
-&lt;/div&gt;
-&lt;/div&gt;&lt;p&gt;&lt;code&gt;kubectl get pods&lt;/code&gt; 的 &lt;code&gt;STATUS&lt;/code&gt; 列显示的不只是上一节表格里的 Pod 阶段：拉取镜像、创建容器期间会显示 &lt;code&gt;ContainerCreating&lt;/code&gt;，镜像拉取失败时显示 &lt;code&gt;ErrImagePull&lt;/code&gt; 或 &lt;code&gt;ImagePullBackOff&lt;/code&gt;，容器反复崩溃时显示 &lt;code&gt;CrashLoopBackOff&lt;/code&gt;。这些是容器处于等待状态的原因，排查时先看 &lt;code&gt;kubectl describe pod&lt;/code&gt; 输出末尾的 Events。&lt;/p&gt;
-&lt;p&gt;Service 未指定 &lt;code&gt;type&lt;/code&gt; 时默认是 ClusterIP，只能在集群内部访问。在本地实验集群中，用端口转发从宿主机访问 Service：&lt;/p&gt;
-&lt;div class=&#34;highlight&#34;&gt;&lt;div class=&#34;chroma&#34;&gt;
-&lt;table class=&#34;lntable&#34;&gt;&lt;tr&gt;&lt;td class=&#34;lntd&#34;&gt;
-&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code&gt;&lt;span class=&#34;lnt&#34;&gt;1
-&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
-&lt;td class=&#34;lntd&#34;&gt;
-&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-bash&#34; data-lang=&#34;bash&#34;&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;kubectl port-forward service/web 8080:80
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
-&lt;/div&gt;
-&lt;/div&gt;&lt;p&gt;保持这个命令运行，在另一个终端执行：&lt;/p&gt;
-&lt;div class=&#34;highlight&#34;&gt;&lt;div class=&#34;chroma&#34;&gt;
-&lt;table class=&#34;lntable&#34;&gt;&lt;tr&gt;&lt;td class=&#34;lntd&#34;&gt;
-&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code&gt;&lt;span class=&#34;lnt&#34;&gt;1
-&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
-&lt;td class=&#34;lntd&#34;&gt;
-&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-bash&#34; data-lang=&#34;bash&#34;&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;curl http://127.0.0.1:8080
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
-&lt;/div&gt;
-&lt;/div&gt;&lt;p&gt;&lt;code&gt;port-forward&lt;/code&gt; 是本地调试入口，不是生产环境的外部暴露方案。它指向 Service 时，kubectl 只会从中选择一个 Pod 建立连接，请求不经过 Service 的负载均衡；这个 Pod 被删除后，转发会直接断开。&lt;/p&gt;
-&lt;p&gt;生产环境一般通过 Gateway API 或云负载均衡器把流量引入集群。以前常用的 Ingress 已经冻结，不再增加新功能，社区版 ingress-nginx 控制器也在 2026 年 3 月退役了。&lt;/p&gt;
-&lt;h3 id=&#34;观察自愈行为&#34;&gt;观察自愈行为
-&lt;/h3&gt;&lt;p&gt;先在运行 &lt;code&gt;port-forward&lt;/code&gt; 的终端按 &lt;code&gt;Ctrl+C&lt;/code&gt; 结束转发（它连着的 Pod 可能正好是要删的那个），再删除一个 Pod：&lt;/p&gt;
+&lt;/div&gt;&lt;p&gt;回到终端 A。这次我删掉了名字以 &lt;code&gt;2z2h5&lt;/code&gt; 结尾的 Pod。下面摘录了几行状态变化，省略了重复行。&lt;/p&gt;
 &lt;div class=&#34;highlight&#34;&gt;&lt;div class=&#34;chroma&#34;&gt;
 &lt;table class=&#34;lntable&#34;&gt;&lt;tr&gt;&lt;td class=&#34;lntd&#34;&gt;
 &lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code&gt;&lt;span class=&#34;lnt&#34;&gt;1
 &lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;2
 &lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;3
+&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;4
+&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;5
+&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;6
 &lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
 &lt;td class=&#34;lntd&#34;&gt;
-&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-bash&#34; data-lang=&#34;bash&#34;&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;&lt;span class=&#34;nv&#34;&gt;POD&lt;/span&gt;&lt;span class=&#34;o&#34;&gt;=&lt;/span&gt;&lt;span class=&#34;k&#34;&gt;$(&lt;/span&gt;kubectl get pods -l &lt;span class=&#34;nv&#34;&gt;app&lt;/span&gt;&lt;span class=&#34;o&#34;&gt;=&lt;/span&gt;web -o &lt;span class=&#34;nv&#34;&gt;jsonpath&lt;/span&gt;&lt;span class=&#34;o&#34;&gt;=&lt;/span&gt;&lt;span class=&#34;s1&#34;&gt;&amp;#39;{.items[0].metadata.name}&amp;#39;&lt;/span&gt;&lt;span class=&#34;k&#34;&gt;)&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;kubectl delete pod &lt;span class=&#34;s2&#34;&gt;&amp;#34;&lt;/span&gt;&lt;span class=&#34;nv&#34;&gt;$POD&lt;/span&gt;&lt;span class=&#34;s2&#34;&gt;&amp;#34;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;kubectl get pods -l &lt;span class=&#34;nv&#34;&gt;app&lt;/span&gt;&lt;span class=&#34;o&#34;&gt;=&lt;/span&gt;web --watch
+&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-text&#34; data-lang=&#34;text&#34;&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;NAME                  READY   STATUS              RESTARTS   AGE
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;web-d87b46594-2z2h5   1/1     Terminating         0          119s
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;web-d87b46594-4826x   0/1     Pending             0          0s
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;web-d87b46594-4826x   0/1     ContainerCreating   0          0s
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;web-d87b46594-4826x   0/1     Running             0          0s
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;web-d87b46594-4826x   1/1     Running             0          6s
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
 &lt;/div&gt;
-&lt;/div&gt;&lt;p&gt;Deployment 期望有两个副本。一个 Pod 被删除后，ReplicaSet 会创建替代 Pod。新 Pod 的名字和 UID 一定与旧 Pod 不同，IP 通常也会变化，但 Service 仍然通过标签找到可用副本。&lt;/p&gt;
+&lt;/div&gt;&lt;p&gt;旧 Pod 进入 &lt;code&gt;Terminating&lt;/code&gt; 后，ReplicaSet 已经开始补建副本。新 Pod 先进入 &lt;code&gt;Running&lt;/code&gt;，当时还是 &lt;code&gt;0/1&lt;/code&gt;。到第 6 秒，就绪探针通过，变成 &lt;code&gt;1/1&lt;/code&gt;。不同机器上的耗时会有差异。&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;在终端 A 按 &lt;code&gt;Ctrl+C&lt;/code&gt; 退出监听&lt;/strong&gt;，然后重新查看当前状态。&lt;code&gt;--watch&lt;/code&gt; 会逐行追加事件，同一个 Pod 可以出现多次。&lt;/p&gt;
+&lt;div class=&#34;highlight&#34;&gt;&lt;div class=&#34;chroma&#34;&gt;
+&lt;table class=&#34;lntable&#34;&gt;&lt;tr&gt;&lt;td class=&#34;lntd&#34;&gt;
+&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code&gt;&lt;span class=&#34;lnt&#34;&gt;1
+&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;2
+&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;3
+&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;4
+&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;5
+&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
+&lt;td class=&#34;lntd&#34;&gt;
+&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-bash&#34; data-lang=&#34;bash&#34;&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;kubectl get pods -l &lt;span class=&#34;nv&#34;&gt;app&lt;/span&gt;&lt;span class=&#34;o&#34;&gt;=&lt;/span&gt;web &lt;span class=&#34;se&#34;&gt;\
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;  -o &lt;span class=&#34;s1&#34;&gt;&amp;#39;custom-columns=NAME:.metadata.name,UID:.metadata.uid,IP:.status.podIP,RESTARTS:.status.containerStatuses[0].restartCount&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;kubectl get service web
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;kubectl get endpointslices -l kubernetes.io/service-name&lt;span class=&#34;o&#34;&gt;=&lt;/span&gt;web
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;kubectl &lt;span class=&#34;nb&#34;&gt;exec&lt;/span&gt; deployment/web -- wget -qO- http://web
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
+&lt;/div&gt;
+&lt;/div&gt;&lt;p&gt;等两个副本都就绪、EndpointSlice 更新后，对比前后两次输出。为了方便阅读，表里只保留了 Pod 名称后缀和 UID 前八位。&lt;/p&gt;
+&lt;table&gt;
+	&lt;thead&gt;
+			&lt;tr&gt;
+					&lt;th&gt;观察项&lt;/th&gt;
+					&lt;th&gt;删除前&lt;/th&gt;
+					&lt;th&gt;补建后&lt;/th&gt;
+			&lt;/tr&gt;
+	&lt;/thead&gt;
+	&lt;tbody&gt;
+			&lt;tr&gt;
+					&lt;td&gt;被替换的副本（名称 / UID）&lt;/td&gt;
+					&lt;td&gt;&lt;code&gt;2z2h5&lt;/code&gt; / &lt;code&gt;6048d680&lt;/code&gt;&lt;/td&gt;
+					&lt;td&gt;&lt;code&gt;4826x&lt;/code&gt; / &lt;code&gt;4f630926&lt;/code&gt;&lt;/td&gt;
+			&lt;/tr&gt;
+			&lt;tr&gt;
+					&lt;td&gt;另一个副本（名称 / UID）&lt;/td&gt;
+					&lt;td&gt;&lt;code&gt;hklsn&lt;/code&gt; / &lt;code&gt;7c7adb18&lt;/code&gt;&lt;/td&gt;
+					&lt;td&gt;&lt;code&gt;hklsn&lt;/code&gt; / &lt;code&gt;7c7adb18&lt;/code&gt;&lt;/td&gt;
+			&lt;/tr&gt;
+			&lt;tr&gt;
+					&lt;td&gt;EndpointSlice 后端&lt;/td&gt;
+					&lt;td&gt;&lt;code&gt;10.244.0.6&lt;/code&gt;、&lt;code&gt;10.244.0.5&lt;/code&gt;&lt;/td&gt;
+					&lt;td&gt;&lt;code&gt;10.244.0.5&lt;/code&gt;、&lt;code&gt;10.244.0.8&lt;/code&gt;&lt;/td&gt;
+			&lt;/tr&gt;
+			&lt;tr&gt;
+					&lt;td&gt;Service 的 ClusterIP&lt;/td&gt;
+					&lt;td&gt;&lt;code&gt;10.96.227.12&lt;/code&gt;&lt;/td&gt;
+					&lt;td&gt;&lt;code&gt;10.96.227.12&lt;/code&gt;&lt;/td&gt;
+			&lt;/tr&gt;
+	&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;新副本的 UID 变了，&lt;code&gt;RESTARTS&lt;/code&gt; 从 0 开始计数。ReplicaSet 补建了一个新对象，EndpointSlice 控制器更新了后端地址。客户端再次请求 &lt;code&gt;http://web&lt;/code&gt;，仍能拿到 Nginx 首页。&lt;/p&gt;
 &lt;h3 id=&#34;清理实验&#34;&gt;清理实验
 &lt;/h3&gt;&lt;div class=&#34;highlight&#34;&gt;&lt;div class=&#34;chroma&#34;&gt;
 &lt;table class=&#34;lntable&#34;&gt;&lt;tr&gt;&lt;td class=&#34;lntd&#34;&gt;
@@ -569,8 +728,8 @@
 &lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-bash&#34; data-lang=&#34;bash&#34;&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;kubectl delete -f web.yaml
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
 &lt;/div&gt;
-&lt;/div&gt;&lt;p&gt;这个动作删除 Deployment、ReplicaSet、Pod 和 Service。它不会删除集群本身，也不会删除镜像仓库中的镜像。&lt;/p&gt;
-&lt;p&gt;不再需要实验集群时，再删除 kind 集群：&lt;/p&gt;
+&lt;/div&gt;&lt;p&gt;这次删除的是 Deployment 和 Service。Kubernetes 会级联清理 Deployment 管理的 ReplicaSet 和 Pod，副本也就不会再补回来了。保留本地的 &lt;code&gt;web.yaml&lt;/code&gt;，下一篇搭好多节点集群后可以直接复用。&lt;/p&gt;
+&lt;p&gt;如果这个集群只用来做本次实验，可以一并删除。&lt;/p&gt;
 &lt;div class=&#34;highlight&#34;&gt;&lt;div class=&#34;chroma&#34;&gt;
 &lt;table class=&#34;lntable&#34;&gt;&lt;tr&gt;&lt;td class=&#34;lntd&#34;&gt;
 &lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code&gt;&lt;span class=&#34;lnt&#34;&gt;1
@@ -579,33 +738,19 @@
 &lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-bash&#34; data-lang=&#34;bash&#34;&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;kind delete cluster --name k8s-lab
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
 &lt;/div&gt;
-&lt;/div&gt;&lt;h2 id=&#34;七先记住这张关系图&#34;&gt;七、先记住这张关系图
+&lt;/div&gt;&lt;h2 id=&#34;回看一次-pod-替换&#34;&gt;回看一次 Pod 替换
 &lt;/h2&gt;&lt;pre class=&#34;mermaid&#34;&gt;
   flowchart TB
-    CP[控制平面&amp;lt;br&amp;gt;保存并协调集群状态]
-    CP -.控制器调谐.-&amp;gt; Deploy[Deployment]
-    CP -.调度器分配 Node.-&amp;gt; Kubelet[kubelet / Node]
-    Deploy --&amp;gt;|管理| RS[ReplicaSet]
-    RS --&amp;gt;|维持副本数| Pod
-    Kubelet --&amp;gt;|启动容器、上报状态| Pod
-    Svc[Service] --&amp;gt;|Selector 匹配标签| Pod
-
-    subgraph Pod[Pod]
-        direction TB
-        C[容器]
-        Net[共享网络]
-        Vol[(共享卷)]
-    end
+    D[Deployment] --&amp;gt;|管理| R[ReplicaSet]
+    R --&amp;gt;|保留| A[原有 Pod · hklsn]
+    R --&amp;gt;|补建| B[新 Pod · 4826x]
+    S[Service · web] -.-|后端记录| E[EndpointSlice]
+    E -.-&amp;gt;|10.244.0.5| A
+    E -.-&amp;gt;|10.244.0.8| B
 &lt;/pre&gt;
 
-&lt;p&gt;最后用五句话总结一下：&lt;/p&gt;
-&lt;ol&gt;
-&lt;li&gt;Kubernetes 用声明式 API 管理容器化应用的期望状态。&lt;/li&gt;
-&lt;li&gt;控制平面负责接收状态、保存状态、调度 Pod 和持续修正差异。&lt;/li&gt;
-&lt;li&gt;Node 提供运行 Pod 所需的 kubelet、容器运行时和网络能力。&lt;/li&gt;
-&lt;li&gt;Pod 是最小部署单位，容器在 Pod 内共享网络和生命周期边界。&lt;/li&gt;
-&lt;li&gt;Deployment 管理 Pod 副本，Service 为变化的 Pod 提供稳定访问入口。&lt;/li&gt;
-&lt;/ol&gt;
+&lt;p&gt;图中的实线表示副本归谁管理，虚线表示 Service 能找到哪些后端。删掉 &lt;code&gt;2z2h5&lt;/code&gt; 后，ReplicaSet 控制器补建 Pod，调度器把它绑定到节点，kubelet 启动容器并检查就绪状态。等新的端点可用，&lt;code&gt;web&lt;/code&gt; 又有了两个能接收请求的后端。&lt;/p&gt;
+&lt;p&gt;这次两个副本都在 &lt;code&gt;k8s-lab-control-plane&lt;/code&gt; 上。如果换成一个控制平面节点和两个工作节点，它们会被安排到哪里？下一篇《Kubernetes 系列二：从 kind 到 kubeadm 搭建集群》会用同一份 &lt;code&gt;web.yaml&lt;/code&gt; 在多节点集群里观察调度结果，再到机器上找出这些组件。&lt;/p&gt;
 </description>
         </item>
         
