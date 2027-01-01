@@ -523,7 +523,7 @@
     
         
         <h3 class="article-subtitle">
-            删除一个 Nginx Pod 后，谁会补回副本？从控制平面和工作节点的分工讲起，在 kind 集群中跟踪一次 Pod 替换，观察 Service 如何找到新的后端。
+            在 kind 集群里删除一个 Nginx Pod，从控制器事件和访问日志追踪谁补建了副本、谁启动了容器，以及新副本如何接收到 Service 转发的请求。
         </h3>
         
     </div>
@@ -559,7 +559,7 @@
 
 
                 <time class="article-time--reading">
-                    阅读时长: 8 分钟
+                    阅读时长: 10 分钟
                 </time>
             </div>
         
