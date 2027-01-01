@@ -15,7 +15,7 @@
         <guid>https://liusir521.github.io/p/docker-%E5%85%A5%E9%97%A8%E4%B8%8E%E5%AE%9E%E6%88%98%E4%BB%8E%E5%AE%B9%E5%99%A8%E5%88%B0-compose/</guid>
         <description>&lt;img src="https://liusir521.github.io/p/docker-%E5%85%A5%E9%97%A8%E4%B8%8E%E5%AE%9E%E6%88%98%E4%BB%8E%E5%AE%B9%E5%99%A8%E5%88%B0-compose/image.png" alt="Featured image of post Docker 入门与实战：从容器到 Compose" /&gt;&lt;p&gt;我在 Nginx 容器里放了一个 &lt;code&gt;lab.txt&lt;/code&gt;。停掉容器再启动，浏览器还能打开它。删掉容器，用同一份镜像、同一个名字和端口再跑一次，请求却返回了 &lt;code&gt;404&lt;/code&gt;。&lt;/p&gt;
 &lt;p&gt;&lt;strong&gt;文件到底存在哪儿？&lt;/strong&gt; 这个小实验把 Docker 里最容易混淆的三个对象串了起来。镜像提供初始文件和启动配置，每个容器有自己的可写层，需要跨容器保留的数据可以放进卷里。&lt;/p&gt;
-&lt;p&gt;从这个文件出发，接下来会用 Dockerfile 打包一个 Go 服务，再让 Caddy 把请求转发给它。按需查阅可以直接跳到&lt;a class=&#34;link&#34; href=&#34;#build-go&#34; &gt;构建镜像&lt;/a&gt;、&lt;a class=&#34;link&#34; href=&#34;#compose-lab&#34; &gt;Compose 实验&lt;/a&gt;、&lt;a class=&#34;link&#34; href=&#34;#command-reference&#34; &gt;命令速查&lt;/a&gt;或&lt;a class=&#34;link&#34; href=&#34;#troubleshooting&#34; &gt;常见问题&lt;/a&gt;。&lt;/p&gt;
+&lt;p&gt;从这个文件出发，接下来会用 Dockerfile 打包一个 Go 服务，再让 Caddy 把请求转发给它。按需查阅可以直接跳到&lt;a class=&#34;link&#34; href=&#34;#build-go&#34; &gt;构建镜像&lt;/a&gt;、&lt;a class=&#34;link&#34; href=&#34;#compose-lab&#34; &gt;Compose 实验&lt;/a&gt;、&lt;a class=&#34;link&#34; href=&#34;#command-reference&#34; &gt;命令速查&lt;/a&gt;、&lt;a class=&#34;link&#34; href=&#34;#advanced&#34; &gt;进阶操作&lt;/a&gt;或&lt;a class=&#34;link&#34; href=&#34;#troubleshooting&#34; &gt;常见问题&lt;/a&gt;。&lt;/p&gt;
 &lt;h2 id=&#34;先运行一个容器&#34;&gt;先运行一个容器
 &lt;/h2&gt;&lt;h3 id=&#34;检查环境&#34;&gt;检查环境
 &lt;/h3&gt;&lt;p&gt;这次实验使用本机 Docker Engine 29.5.3、Compose v5.1.4 和 Linux 容器。命令适用于 Bash 或 Zsh，Windows 可以在 WSL 中执行。准备好 &lt;code&gt;curl&lt;/code&gt; 和支持 &lt;code&gt;docker compose up --wait&lt;/code&gt; 的 Compose，首次拉取镜像需要联网。&lt;a class=&#34;link&#34; href=&#34;https://docs.docker.com/get-started/get-docker/&#34;  target=&#34;_blank&#34; rel=&#34;noopener&#34;
@@ -27,14 +27,33 @@
 &lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;3
 &lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
 &lt;td class=&#34;lntd&#34;&gt;
-&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-bash&#34; data-lang=&#34;bash&#34;&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;docker version
+&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-bash&#34; data-lang=&#34;bash&#34;&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;docker context ls
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;docker version
 &lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;docker compose version
-&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;docker run --rm hello-world
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
 &lt;/div&gt;
-&lt;/div&gt;&lt;p&gt;&lt;code&gt;docker version&lt;/code&gt; 里能看到 Client 和 Server，说明命令行工具已经连上 Docker 服务。最后一条命令会打印 &lt;code&gt;Hello from Docker!&lt;/code&gt;。程序执行完，容器退出，&lt;code&gt;--rm&lt;/code&gt; 随后清理这个临时容器。&lt;/p&gt;
+&lt;/div&gt;&lt;p&gt;&lt;code&gt;docker context ls&lt;/code&gt; 中带 &lt;code&gt;*&lt;/code&gt; 的一行是当前上下文。先核对它的 Docker 端点，确认操作的是本机。后面的 &lt;code&gt;127.0.0.1&lt;/code&gt; 和本地文件路径都依赖这个前提。&lt;code&gt;docker version&lt;/code&gt; 里能看到 Client 和 Server 的版本信息，说明命令行工具已经连上 Docker 服务。&lt;/p&gt;
+&lt;div class=&#34;highlight&#34;&gt;&lt;div class=&#34;chroma&#34;&gt;
+&lt;table class=&#34;lntable&#34;&gt;&lt;tr&gt;&lt;td class=&#34;lntd&#34;&gt;
+&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code&gt;&lt;span class=&#34;lnt&#34;&gt;1
+&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
+&lt;td class=&#34;lntd&#34;&gt;
+&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-bash&#34; data-lang=&#34;bash&#34;&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;docker run --rm hello-world
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
+&lt;/div&gt;
+&lt;/div&gt;&lt;p&gt;这条命令会打印 &lt;code&gt;Hello from Docker!&lt;/code&gt;。程序执行完，容器退出，&lt;code&gt;--rm&lt;/code&gt; 随后清理这个临时容器。&lt;/p&gt;
 &lt;h3 id=&#34;启动-nginx&#34;&gt;启动 Nginx
-&lt;/h3&gt;&lt;p&gt;本机的 &lt;code&gt;8080&lt;/code&gt; 经常被开发服务占用。这里用 &lt;code&gt;18080&lt;/code&gt; 作为浏览器入口，稍后会改成 &lt;code&gt;18081&lt;/code&gt;。如果这两个端口已经在用，先换成空闲端口，后面对应的访问地址也一起改。容器里面的端口按原样填写。&lt;/p&gt;
+&lt;/h3&gt;&lt;p&gt;先检查容器名。加上 &lt;code&gt;-a&lt;/code&gt; 可以看到已经停止但仍占用名称的容器。&lt;/p&gt;
+&lt;div class=&#34;highlight&#34;&gt;&lt;div class=&#34;chroma&#34;&gt;
+&lt;table class=&#34;lntable&#34;&gt;&lt;tr&gt;&lt;td class=&#34;lntd&#34;&gt;
+&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code&gt;&lt;span class=&#34;lnt&#34;&gt;1
+&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
+&lt;td class=&#34;lntd&#34;&gt;
+&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-bash&#34; data-lang=&#34;bash&#34;&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;docker ps -a --format &lt;span class=&#34;s1&#34;&gt;&amp;#39;{{.Names}}&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
+&lt;/div&gt;
+&lt;/div&gt;&lt;p&gt;本文会用到 &lt;code&gt;docker-web&lt;/code&gt; 和 &lt;code&gt;docker-demo-app&lt;/code&gt;。如果已有同名容器，给实验换个名字，后续命令也要一起改。&lt;strong&gt;如果创建失败，先排查原因，别继续按名字执行 &lt;code&gt;exec&lt;/code&gt;、&lt;code&gt;stop&lt;/code&gt; 或 &lt;code&gt;rm&lt;/code&gt;。&lt;/strong&gt; 这些命令可能操作到原有容器。&lt;/p&gt;
+&lt;p&gt;本机的 &lt;code&gt;8080&lt;/code&gt; 经常被开发服务占用。这里用 &lt;code&gt;18080&lt;/code&gt; 作为浏览器入口，稍后会改成 &lt;code&gt;18081&lt;/code&gt;。如果这两个端口已经在用，先换成空闲端口，后面对应的访问地址也一起改。容器里面的端口按原样填写。&lt;/p&gt;
 &lt;div class=&#34;highlight&#34;&gt;&lt;div class=&#34;chroma&#34;&gt;
 &lt;table class=&#34;lntable&#34;&gt;&lt;tr&gt;&lt;td class=&#34;lntd&#34;&gt;
 &lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code&gt;&lt;span class=&#34;lnt&#34;&gt;1
@@ -76,7 +95,7 @@
 	&lt;/tbody&gt;
 &lt;/table&gt;
 &lt;p&gt;打开 &lt;a class=&#34;link&#34; href=&#34;http://127.0.0.1:18080/&#34;  target=&#34;_blank&#34; rel=&#34;noopener&#34;
-    &gt;http://127.0.0.1:18080/&lt;/a&gt;，或者在终端里查看端口和页面标题。&lt;/p&gt;
+    &gt;http://127.0.0.1:18080/&lt;/a&gt;，或者在终端里查看端口和页面标题。刚启动时如果连接被拒绝，等一两秒再试。后台启动返回容器 ID 时，Nginx 可能还没开始监听。&lt;/p&gt;
 &lt;div class=&#34;highlight&#34;&gt;&lt;div class=&#34;chroma&#34;&gt;
 &lt;table class=&#34;lntable&#34;&gt;&lt;tr&gt;&lt;td class=&#34;lntd&#34;&gt;
 &lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code&gt;&lt;span class=&#34;lnt&#34;&gt;1
@@ -510,7 +529,8 @@
 	&lt;/tbody&gt;
 &lt;/table&gt;
 &lt;p&gt;Dockerfile 里的 &lt;code&gt;RUN&lt;/code&gt; 在构建时执行。&lt;code&gt;ENTRYPOINT [&amp;quot;./server&amp;quot;]&lt;/code&gt; 则把默认入口写进镜像，创建容器时才用得上。这里使用 JSON 数组形式，让程序直接接收停止信号。这个小服务只演示启动与响应，生产服务还需要处理退出时正在进行的请求。&lt;/p&gt;
-&lt;p&gt;&lt;code&gt;EXPOSE 8080&lt;/code&gt; 记录了容器端口。要从本机访问，还需在启动容器时用 &lt;code&gt;-p&lt;/code&gt; 发布端口。&lt;/p&gt;
+&lt;p&gt;&lt;code&gt;EXPOSE 8080&lt;/code&gt; 只记录端口信息，不会自动建立端口映射。要通过本机的 &lt;code&gt;127.0.0.1:18080&lt;/code&gt; 访问这个服务，启动时加上 &lt;code&gt;-p 127.0.0.1:18080:8080&lt;/code&gt;。在原生 Linux 的默认桥接网络中，宿主机通常也能直接访问容器 IP 的 &lt;code&gt;8080&lt;/code&gt; 端口。Docker Desktop 上的 Linux 容器运行在虚拟机里，本文统一使用&lt;a class=&#34;link&#34; href=&#34;https://docs.docker.com/engine/network/port-publishing/&#34;  target=&#34;_blank&#34; rel=&#34;noopener&#34;
+    &gt;发布端口&lt;/a&gt;的方式从本机访问。&lt;/p&gt;
 &lt;h3 id=&#34;构建上下文与缓存&#34;&gt;构建上下文与缓存
 &lt;/h3&gt;&lt;p&gt;将下面的排除规则放在 &lt;code&gt;.dockerignore&lt;/code&gt; 中。&lt;/p&gt;
 &lt;div class=&#34;highlight&#34;&gt;&lt;div class=&#34;chroma&#34;&gt;
@@ -535,7 +555,8 @@
 &lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;bin/
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
 &lt;/div&gt;
-&lt;/div&gt;&lt;div class=&#34;highlight&#34;&gt;&lt;div class=&#34;chroma&#34;&gt;
+&lt;/div&gt;&lt;p&gt;先用 &lt;code&gt;docker image ls docker-demo&lt;/code&gt; 检查本地标签。如果已有 &lt;code&gt;docker-demo:1.0&lt;/code&gt;，请给实验镜像换个标签，避免把原来的标签指向新镜像。&lt;/p&gt;
+&lt;div class=&#34;highlight&#34;&gt;&lt;div class=&#34;chroma&#34;&gt;
 &lt;table class=&#34;lntable&#34;&gt;&lt;tr&gt;&lt;td class=&#34;lntd&#34;&gt;
 &lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code&gt;&lt;span class=&#34;lnt&#34;&gt;1
 &lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;2
@@ -555,10 +576,10 @@
 &lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;4
 &lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
 &lt;td class=&#34;lntd&#34;&gt;
-&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-text&#34; data-lang=&#34;text&#34;&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;#11 [build 2/4] COPY go.mod main.go ./
-&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;#11 CACHED
-&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;#12 [build 3/4] RUN --mount=type=cache,target=/root/.cache/go-build ...
-&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;#12 CACHED
+&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-text&#34; data-lang=&#34;text&#34;&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;#9 [build 3/4] COPY go.mod main.go ./
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;#9 CACHED
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;#10 [build 4/4] RUN --mount=type=cache,target=/root/.cache/go-build ...
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;#10 CACHED
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
 &lt;/div&gt;
 &lt;/div&gt;&lt;p&gt;这里涉及两种缓存。&lt;/p&gt;
@@ -697,7 +718,7 @@
 &lt;/div&gt;
 &lt;/div&gt;&lt;p&gt;命名卷能让数据跨容器保留。还要防范误删和文件损坏时，数据库应使用自身的备份工具，并实际验证恢复流程。&lt;/p&gt;
 &lt;h3 id=&#34;通过容器名称访问服务&#34;&gt;通过容器名称访问服务
-&lt;/h3&gt;&lt;p&gt;创建一个自定义桥接网络，再用刚才构建的镜像启动 Go 服务。这里特意省略了 &lt;code&gt;-p&lt;/code&gt;。&lt;/p&gt;
+&lt;/h3&gt;&lt;p&gt;用 &lt;code&gt;docker network ls&lt;/code&gt; 确认 &lt;code&gt;docker-demo-net&lt;/code&gt; 这个名字可用，再创建自定义桥接网络，用刚才构建的镜像启动 Go 服务。这里特意省略了 &lt;code&gt;-p&lt;/code&gt;。&lt;/p&gt;
 &lt;div class=&#34;highlight&#34;&gt;&lt;div class=&#34;chroma&#34;&gt;
 &lt;table class=&#34;lntable&#34;&gt;&lt;tr&gt;&lt;td class=&#34;lntd&#34;&gt;
 &lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code&gt;&lt;span class=&#34;lnt&#34;&gt;1
@@ -768,12 +789,12 @@
   flowchart LR
     A[浏览器] --&amp;gt;|127.0.0.1:18080| B[proxy:80 / Caddy]
     B --&amp;gt;|app:8080 / 项目网络| C[app / Go 服务]
-    D[Caddyfile] -.只读绑定挂载.-&amp;gt; B
+    D[&amp;#34;./conf/&amp;#34;] -.-&amp;gt;|&amp;#34;只读挂载到 /etc/caddy&amp;#34;| B
     E[Caddy 命名数据卷] --- B
 &lt;/pre&gt;
 
 &lt;h3 id=&#34;添加-caddy-与-compose-配置&#34;&gt;添加 Caddy 与 Compose 配置
-&lt;/h3&gt;&lt;p&gt;在原来的 &lt;code&gt;docker-demo&lt;/code&gt; 目录里增加 &lt;code&gt;Caddyfile&lt;/code&gt; 和 &lt;code&gt;compose.yaml&lt;/code&gt;。&lt;/p&gt;
+&lt;/h3&gt;&lt;p&gt;在原来的 &lt;code&gt;docker-demo&lt;/code&gt; 目录里执行 &lt;code&gt;mkdir conf&lt;/code&gt;，把 &lt;code&gt;Caddyfile&lt;/code&gt; 放进这个子目录，&lt;code&gt;compose.yaml&lt;/code&gt; 放在项目根目录。&lt;/p&gt;
 &lt;div class=&#34;highlight&#34;&gt;&lt;div class=&#34;chroma&#34;&gt;
 &lt;table class=&#34;lntable&#34;&gt;&lt;tr&gt;&lt;td class=&#34;lntd&#34;&gt;
 &lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code&gt;&lt;span class=&#34;lnt&#34;&gt;1
@@ -783,18 +804,20 @@
 &lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;5
 &lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;6
 &lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;7
+&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;8
 &lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
 &lt;td class=&#34;lntd&#34;&gt;
 &lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-text&#34; data-lang=&#34;text&#34;&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;docker-demo/
 &lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;├── .dockerignore
-&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;├── Caddyfile
 &lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;├── Dockerfile
 &lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;├── compose.yaml
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;├── conf/
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;│   └── Caddyfile
 &lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;├── go.mod
 &lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;└── main.go
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
 &lt;/div&gt;
-&lt;/div&gt;&lt;p&gt;&lt;code&gt;Caddyfile&lt;/code&gt; 让代理监听 80 端口，把请求转发到 &lt;code&gt;app:8080&lt;/code&gt;。&lt;/p&gt;
+&lt;/div&gt;&lt;p&gt;&lt;code&gt;conf/Caddyfile&lt;/code&gt; 让代理监听 80 端口，把请求转发到 &lt;code&gt;app:8080&lt;/code&gt;。&lt;/p&gt;
 &lt;div class=&#34;highlight&#34;&gt;&lt;div class=&#34;chroma&#34;&gt;
 &lt;table class=&#34;lntable&#34;&gt;&lt;tr&gt;&lt;td class=&#34;lntd&#34;&gt;
 &lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code&gt;&lt;span class=&#34;lnt&#34;&gt;1
@@ -884,8 +907,8 @@
 &lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;&lt;span class=&#34;w&#34;&gt;      &lt;/span&gt;&lt;span class=&#34;nt&#34;&gt;retries&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;:&lt;/span&gt;&lt;span class=&#34;w&#34;&gt; &lt;/span&gt;&lt;span class=&#34;m&#34;&gt;5&lt;/span&gt;&lt;span class=&#34;w&#34;&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;&lt;span class=&#34;w&#34;&gt;    &lt;/span&gt;&lt;span class=&#34;nt&#34;&gt;volumes&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;:&lt;/span&gt;&lt;span class=&#34;w&#34;&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;&lt;span class=&#34;w&#34;&gt;      &lt;/span&gt;- &lt;span class=&#34;nt&#34;&gt;type&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;:&lt;/span&gt;&lt;span class=&#34;w&#34;&gt; &lt;/span&gt;&lt;span class=&#34;l&#34;&gt;bind&lt;/span&gt;&lt;span class=&#34;w&#34;&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;&lt;span class=&#34;w&#34;&gt;        &lt;/span&gt;&lt;span class=&#34;nt&#34;&gt;source&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;:&lt;/span&gt;&lt;span class=&#34;w&#34;&gt; &lt;/span&gt;&lt;span class=&#34;l&#34;&gt;./Caddyfile&lt;/span&gt;&lt;span class=&#34;w&#34;&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;&lt;span class=&#34;w&#34;&gt;        &lt;/span&gt;&lt;span class=&#34;nt&#34;&gt;target&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;:&lt;/span&gt;&lt;span class=&#34;w&#34;&gt; &lt;/span&gt;&lt;span class=&#34;l&#34;&gt;/etc/caddy/Caddyfile&lt;/span&gt;&lt;span class=&#34;w&#34;&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;&lt;span class=&#34;w&#34;&gt;        &lt;/span&gt;&lt;span class=&#34;nt&#34;&gt;source&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;:&lt;/span&gt;&lt;span class=&#34;w&#34;&gt; &lt;/span&gt;&lt;span class=&#34;l&#34;&gt;./conf&lt;/span&gt;&lt;span class=&#34;w&#34;&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;&lt;span class=&#34;w&#34;&gt;        &lt;/span&gt;&lt;span class=&#34;nt&#34;&gt;target&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;:&lt;/span&gt;&lt;span class=&#34;w&#34;&gt; &lt;/span&gt;&lt;span class=&#34;l&#34;&gt;/etc/caddy&lt;/span&gt;&lt;span class=&#34;w&#34;&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;&lt;span class=&#34;w&#34;&gt;        &lt;/span&gt;&lt;span class=&#34;nt&#34;&gt;read_only&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;:&lt;/span&gt;&lt;span class=&#34;w&#34;&gt; &lt;/span&gt;&lt;span class=&#34;kc&#34;&gt;true&lt;/span&gt;&lt;span class=&#34;w&#34;&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;&lt;span class=&#34;w&#34;&gt;        &lt;/span&gt;&lt;span class=&#34;nt&#34;&gt;bind&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;:&lt;/span&gt;&lt;span class=&#34;w&#34;&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;&lt;span class=&#34;w&#34;&gt;          &lt;/span&gt;&lt;span class=&#34;nt&#34;&gt;create_host_path&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;:&lt;/span&gt;&lt;span class=&#34;w&#34;&gt; &lt;/span&gt;&lt;span class=&#34;kc&#34;&gt;false&lt;/span&gt;&lt;span class=&#34;w&#34;&gt;
@@ -900,8 +923,33 @@
 &lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;&lt;span class=&#34;w&#34;&gt;  &lt;/span&gt;&lt;span class=&#34;nt&#34;&gt;caddy-config&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;:&lt;/span&gt;&lt;span class=&#34;w&#34;&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
 &lt;/div&gt;
-&lt;/div&gt;&lt;h3 id=&#34;启动并检查整条请求链路&#34;&gt;启动并检查整条请求链路
-&lt;/h3&gt;&lt;p&gt;Compose 会创建项目网络 &lt;code&gt;docker-demo_default&lt;/code&gt;。Caddy 通过服务名 &lt;code&gt;app&lt;/code&gt; 将请求发到 Go 服务，只有 &lt;code&gt;proxy&lt;/code&gt; 向本机发布端口。&lt;code&gt;Caddyfile&lt;/code&gt; 是只读绑定挂载，文件路径拼错时 &lt;code&gt;create_host_path: false&lt;/code&gt; 会让启动直接报错。&lt;code&gt;/data&lt;/code&gt; 和 &lt;code&gt;/config&lt;/code&gt; 分别挂载命名卷，用来保留 Caddy 的状态。&lt;/p&gt;
+&lt;/div&gt;&lt;p&gt;为什么挂载整个 &lt;code&gt;conf&lt;/code&gt; 目录？有些编辑器保存时会先写一个临时文件，再用它替换原文件。单独挂载 &lt;code&gt;Caddyfile&lt;/code&gt; 时，容器可能仍然读到旧内容。我用新文件替换原文件后，重载时就遇到了 &lt;code&gt;no such file or directory&lt;/code&gt;。按 &lt;a class=&#34;link&#34; href=&#34;https://github.com/docker-library/docs/blob/master/caddy/content.md#basic-usage&#34;  target=&#34;_blank&#34; rel=&#34;noopener&#34;
+    &gt;Caddy 官方镜像的建议&lt;/a&gt;挂载目录后，Caddy 每次重载都能按文件名找到新文件。&lt;/p&gt;
+&lt;p&gt;&lt;code&gt;read_only: true&lt;/code&gt; 让容器只能读取这个目录。&lt;code&gt;create_host_path: false&lt;/code&gt; 会在源目录不存在时报错，但不会检查目录里有没有 &lt;code&gt;Caddyfile&lt;/code&gt;。启动前可以用 &lt;code&gt;cat conf/Caddyfile&lt;/code&gt; 核对内容。&lt;/p&gt;
+&lt;h3 id=&#34;首次启动前检查项目名&#34;&gt;首次启动前检查项目名
+&lt;/h3&gt;&lt;p&gt;Compose 用&lt;a class=&#34;link&#34; href=&#34;https://docs.docker.com/compose/how-tos/project-name/&#34;  target=&#34;_blank&#34; rel=&#34;noopener&#34;
+    &gt;项目名&lt;/a&gt;区分不同的应用。这里写了 &lt;code&gt;name: docker-demo&lt;/code&gt;，即使换一个目录运行，仍可能操作到同名项目。先核对实际配置，再检查已有项目、卷和镜像。&lt;/p&gt;
+&lt;div class=&#34;highlight&#34;&gt;&lt;div class=&#34;chroma&#34;&gt;
+&lt;table class=&#34;lntable&#34;&gt;&lt;tr&gt;&lt;td class=&#34;lntd&#34;&gt;
+&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code&gt;&lt;span class=&#34;lnt&#34;&gt;1
+&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;2
+&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;3
+&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;4
+&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
+&lt;td class=&#34;lntd&#34;&gt;
+&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-bash&#34; data-lang=&#34;bash&#34;&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;docker compose config
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;docker compose ls -a
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;docker volume ls --filter &lt;span class=&#34;nv&#34;&gt;name&lt;/span&gt;&lt;span class=&#34;o&#34;&gt;=&lt;/span&gt;docker-demo_
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;docker image ls docker-demo-app
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
+&lt;/div&gt;
+&lt;/div&gt;&lt;ol&gt;
+&lt;li&gt;查看 &lt;code&gt;config&lt;/code&gt; 输出的顶层 &lt;code&gt;name&lt;/code&gt;。命令行的 &lt;code&gt;-p&lt;/code&gt; 和环境变量 &lt;code&gt;COMPOSE_PROJECT_NAME&lt;/code&gt; 都能覆盖文件中的项目名。&lt;/li&gt;
+&lt;li&gt;检查 &lt;code&gt;docker-demo&lt;/code&gt; 项目、以 &lt;code&gt;docker-demo_&lt;/code&gt; 开头的卷和 Compose 构建时使用的 &lt;code&gt;docker-demo-app:latest&lt;/code&gt; 镜像。如果名字已被其他项目占用，换一个项目名，后面的筛选条件也要一起改。&lt;/li&gt;
+&lt;li&gt;确认首次启动的问候语是 &lt;code&gt;hello&lt;/code&gt;，发布端口是 &lt;code&gt;18080&lt;/code&gt;。如果值不同，检查终端里的 &lt;code&gt;APP_MESSAGE&lt;/code&gt;、&lt;code&gt;APP_PORT&lt;/code&gt; 和目录里的 &lt;code&gt;.env&lt;/code&gt;。&lt;/li&gt;
+&lt;/ol&gt;
+&lt;h3 id=&#34;启动并检查整条请求链路&#34;&gt;启动并检查整条请求链路
+&lt;/h3&gt;&lt;p&gt;启动后，Compose 会创建项目网络 &lt;code&gt;docker-demo_default&lt;/code&gt;。Caddy 通过服务名 &lt;code&gt;app&lt;/code&gt; 将请求发到 Go 服务，只有 &lt;code&gt;proxy&lt;/code&gt; 向本机发布端口。&lt;code&gt;/data&lt;/code&gt; 和 &lt;code&gt;/config&lt;/code&gt; 分别挂载命名卷，用来保留 Caddy 的状态。&lt;/p&gt;
 &lt;p&gt;这两个健康检查里都出现了 &lt;code&gt;127.0.0.1&lt;/code&gt;，检查的范围却不同。&lt;/p&gt;
 &lt;table&gt;
 	&lt;thead&gt;
@@ -929,7 +977,6 @@
 			&lt;/tr&gt;
 	&lt;/tbody&gt;
 &lt;/table&gt;
-&lt;p&gt;第一次启动时先使用默认值。示例假设当前终端没有设置 &lt;code&gt;APP_PORT&lt;/code&gt; 和 &lt;code&gt;APP_MESSAGE&lt;/code&gt;，目录里也还没创建 &lt;code&gt;.env&lt;/code&gt;。如果你已经设置过这些变量，可以先用 &lt;code&gt;docker compose config&lt;/code&gt; 核对展开后的配置。&lt;/p&gt;
 &lt;div class=&#34;highlight&#34;&gt;&lt;div class=&#34;chroma&#34;&gt;
 &lt;table class=&#34;lntable&#34;&gt;&lt;tr&gt;&lt;td class=&#34;lntd&#34;&gt;
 &lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code&gt;&lt;span class=&#34;lnt&#34;&gt;1
@@ -937,12 +984,10 @@
 &lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;3
 &lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;4
 &lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;5
-&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;6
 &lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
 &lt;td class=&#34;lntd&#34;&gt;
-&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-bash&#34; data-lang=&#34;bash&#34;&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;docker compose config --quiet
-&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;docker compose up -d --build --wait --wait-timeout &lt;span class=&#34;m&#34;&gt;120&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;docker compose ps --format &lt;span class=&#34;s1&#34;&gt;&amp;#39;{{.Service}} {{.State}} {{.Health}}&amp;#39;&lt;/span&gt;
+&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-bash&#34; data-lang=&#34;bash&#34;&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;docker compose up -d --build --wait --wait-timeout &lt;span class=&#34;m&#34;&gt;120&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;docker compose ps --format &lt;span class=&#34;s1&#34;&gt;&amp;#39;{{.Service}} {{.ID}} {{.State}} {{.Health}}&amp;#39;&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;docker compose port proxy &lt;span class=&#34;m&#34;&gt;80&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;curl -fsS http://127.0.0.1:18080/
 &lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;curl -fsS http://127.0.0.1:18080/health
@@ -957,10 +1002,10 @@
 &lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;5
 &lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
 &lt;td class=&#34;lntd&#34;&gt;
-&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-text&#34; data-lang=&#34;text&#34;&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;app running healthy
-&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;proxy running healthy
+&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-text&#34; data-lang=&#34;text&#34;&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;app 5e7a54bf4d4c running healthy
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;proxy 3a4846aef8d7 running healthy
 &lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;127.0.0.1:18080
-&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;hello from 3cab0b0b9351
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;hello from 5e7a54bf4d4c
 &lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;ok
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
 &lt;/div&gt;
@@ -977,7 +1022,7 @@
 &lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;APP_MESSAGE=hello-compose
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
 &lt;/div&gt;
-&lt;/div&gt;&lt;p&gt;先看 Compose 解析出来的配置，再重启现有应用容器。这里仍然访问原端口。&lt;/p&gt;
+&lt;/div&gt;&lt;p&gt;问候语由 &lt;code&gt;app&lt;/code&gt; 读取，端口映射在 &lt;code&gt;proxy&lt;/code&gt; 上。这次把两个服务一起重启，看看它们的容器 ID、环境变量和端口有没有变化。先用 &lt;code&gt;config&lt;/code&gt; 核对新配置，重启后仍然访问原端口。&lt;/p&gt;
 &lt;div class=&#34;highlight&#34;&gt;&lt;div class=&#34;chroma&#34;&gt;
 &lt;table class=&#34;lntable&#34;&gt;&lt;tr&gt;&lt;td class=&#34;lntd&#34;&gt;
 &lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code&gt;&lt;span class=&#34;lnt&#34;&gt;1
@@ -989,14 +1034,14 @@
 &lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
 &lt;td class=&#34;lntd&#34;&gt;
 &lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-bash&#34; data-lang=&#34;bash&#34;&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;docker compose config
-&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;docker compose restart app
-&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;docker compose ps -q app
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;docker compose restart
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;docker compose ps --format &lt;span class=&#34;s1&#34;&gt;&amp;#39;{{.Service}} {{.ID}}&amp;#39;&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;docker compose &lt;span class=&#34;nb&#34;&gt;exec&lt;/span&gt; -T app printenv APP_MESSAGE
 &lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;docker compose port proxy &lt;span class=&#34;m&#34;&gt;80&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;curl -fsS --retry &lt;span class=&#34;m&#34;&gt;5&lt;/span&gt; --retry-delay &lt;span class=&#34;m&#34;&gt;1&lt;/span&gt; http://127.0.0.1:18080/
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;curl -fsS --retry &lt;span class=&#34;m&#34;&gt;5&lt;/span&gt; --retry-delay &lt;span class=&#34;m&#34;&gt;1&lt;/span&gt; --retry-connrefused http://127.0.0.1:18080/
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
 &lt;/div&gt;
-&lt;/div&gt;&lt;p&gt;配置里已经出现了 &lt;code&gt;hello-compose&lt;/code&gt;，容器内的 &lt;code&gt;printenv&lt;/code&gt; 却仍然输出 &lt;code&gt;hello&lt;/code&gt;。接下来让 Compose 比较清单和现有容器，应用变更。&lt;/p&gt;
+&lt;/div&gt;&lt;p&gt;配置里已经出现了 &lt;code&gt;hello-compose&lt;/code&gt; 和 &lt;code&gt;18081&lt;/code&gt;，容器内的 &lt;code&gt;printenv&lt;/code&gt; 仍然输出 &lt;code&gt;hello&lt;/code&gt;，代理端口也还是 &lt;code&gt;18080&lt;/code&gt;。接下来用 &lt;code&gt;up&lt;/code&gt; 应用变更，改用新端口访问。&lt;/p&gt;
 &lt;div class=&#34;highlight&#34;&gt;&lt;div class=&#34;chroma&#34;&gt;
 &lt;table class=&#34;lntable&#34;&gt;&lt;tr&gt;&lt;td class=&#34;lntd&#34;&gt;
 &lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code&gt;&lt;span class=&#34;lnt&#34;&gt;1
@@ -1007,49 +1052,86 @@
 &lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
 &lt;td class=&#34;lntd&#34;&gt;
 &lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-bash&#34; data-lang=&#34;bash&#34;&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;docker compose up -d --wait --wait-timeout &lt;span class=&#34;m&#34;&gt;120&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;docker compose ps -q app
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;docker compose ps --format &lt;span class=&#34;s1&#34;&gt;&amp;#39;{{.Service}} {{.ID}}&amp;#39;&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;docker compose &lt;span class=&#34;nb&#34;&gt;exec&lt;/span&gt; -T app printenv APP_MESSAGE
 &lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;docker compose port proxy &lt;span class=&#34;m&#34;&gt;80&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;curl -fsS http://127.0.0.1:18081/
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
 &lt;/div&gt;
-&lt;/div&gt;&lt;p&gt;下面是本次运行结果，容器 ID 取前 12 位。&lt;/p&gt;
+&lt;/div&gt;&lt;p&gt;把三次结果放在一起，先看两个容器的 ID，再看端口和问候语。&lt;/p&gt;
 &lt;table&gt;
 	&lt;thead&gt;
 			&lt;tr&gt;
 					&lt;th&gt;操作&lt;/th&gt;
-					&lt;th&gt;应用容器 ID&lt;/th&gt;
-					&lt;th&gt;代理入口&lt;/th&gt;
-					&lt;th&gt;首页响应&lt;/th&gt;
+					&lt;th&gt;&lt;code&gt;app&lt;/code&gt; ID&lt;/th&gt;
+					&lt;th&gt;&lt;code&gt;proxy&lt;/code&gt; ID&lt;/th&gt;
+					&lt;th&gt;入口端口&lt;/th&gt;
+					&lt;th&gt;问候语&lt;/th&gt;
 			&lt;/tr&gt;
 	&lt;/thead&gt;
 	&lt;tbody&gt;
 			&lt;tr&gt;
 					&lt;td&gt;首次启动&lt;/td&gt;
-					&lt;td&gt;&lt;code&gt;3cab0b0b9351&lt;/code&gt;&lt;/td&gt;
+					&lt;td&gt;&lt;code&gt;5e7a54bf4d4c&lt;/code&gt;&lt;/td&gt;
+					&lt;td&gt;&lt;code&gt;3a4846aef8d7&lt;/code&gt;&lt;/td&gt;
 					&lt;td&gt;&lt;code&gt;18080&lt;/code&gt;&lt;/td&gt;
-					&lt;td&gt;&lt;code&gt;hello from 3cab0b0b9351&lt;/code&gt;&lt;/td&gt;
+					&lt;td&gt;&lt;code&gt;hello&lt;/code&gt;&lt;/td&gt;
 			&lt;/tr&gt;
 			&lt;tr&gt;
-					&lt;td&gt;修改文件后 &lt;code&gt;restart app&lt;/code&gt;&lt;/td&gt;
-					&lt;td&gt;&lt;code&gt;3cab0b0b9351&lt;/code&gt;&lt;/td&gt;
+					&lt;td&gt;修改文件后 &lt;code&gt;restart&lt;/code&gt;&lt;/td&gt;
+					&lt;td&gt;&lt;code&gt;5e7a54bf4d4c&lt;/code&gt;&lt;/td&gt;
+					&lt;td&gt;&lt;code&gt;3a4846aef8d7&lt;/code&gt;&lt;/td&gt;
 					&lt;td&gt;&lt;code&gt;18080&lt;/code&gt;&lt;/td&gt;
-					&lt;td&gt;&lt;code&gt;hello from 3cab0b0b9351&lt;/code&gt;&lt;/td&gt;
+					&lt;td&gt;&lt;code&gt;hello&lt;/code&gt;&lt;/td&gt;
 			&lt;/tr&gt;
 			&lt;tr&gt;
 					&lt;td&gt;再次 &lt;code&gt;up -d --wait&lt;/code&gt;&lt;/td&gt;
-					&lt;td&gt;&lt;code&gt;09af2a301b64&lt;/code&gt;&lt;/td&gt;
+					&lt;td&gt;&lt;code&gt;f985f410de56&lt;/code&gt;&lt;/td&gt;
+					&lt;td&gt;&lt;code&gt;16905ebe0fa9&lt;/code&gt;&lt;/td&gt;
 					&lt;td&gt;&lt;code&gt;18081&lt;/code&gt;&lt;/td&gt;
-					&lt;td&gt;&lt;code&gt;hello-compose from 09af2a301b64&lt;/code&gt;&lt;/td&gt;
+					&lt;td&gt;&lt;code&gt;hello-compose&lt;/code&gt;&lt;/td&gt;
 			&lt;/tr&gt;
 	&lt;/tbody&gt;
 &lt;/table&gt;
-&lt;p&gt;&lt;code&gt;restart app&lt;/code&gt; 在原容器里重启进程，保留了创建时的环境变量。再次 &lt;code&gt;up&lt;/code&gt; 时，应用的环境变量和代理的端口映射都变了，Compose 重建了这两个容器。两个变量各自生效的位置可以从 YAML 中看出来。&lt;/p&gt;
+&lt;p&gt;&lt;a class=&#34;link&#34; href=&#34;https://docs.docker.com/reference/cli/docker/compose/restart/&#34;  target=&#34;_blank&#34; rel=&#34;noopener&#34;
+    &gt;&lt;code&gt;docker compose restart&lt;/code&gt;&lt;/a&gt; 重启了两个原有容器，保留了创建时的环境变量和端口映射。再次 &lt;code&gt;up&lt;/code&gt; 时，Compose 检测到两个服务的配置都有变化，分别重建了容器。对照 YAML 就能看出两个变量各自在哪里生效。&lt;/p&gt;
 &lt;ul&gt;
 &lt;li&gt;&lt;code&gt;APP_PORT&lt;/code&gt; 用于展开 &lt;code&gt;ports&lt;/code&gt; 中的 &lt;code&gt;${APP_PORT:-18080}&lt;/code&gt;，只改变宿主机入口。Go 仍在容器内监听 &lt;code&gt;8080&lt;/code&gt;。&lt;/li&gt;
 &lt;li&gt;&lt;code&gt;APP_MESSAGE&lt;/code&gt; 通过 &lt;code&gt;environment&lt;/code&gt; 显式传给应用，Go 才能用 &lt;code&gt;os.Getenv&lt;/code&gt; 读到它。要一次传入一组变量，还可以在对应服务上配置 &lt;code&gt;env_file&lt;/code&gt;。&lt;/li&gt;
 &lt;/ul&gt;
 &lt;p&gt;Shell 中同名变量的插值优先级高于 &lt;code&gt;.env&lt;/code&gt;。&lt;code&gt;docker compose config&lt;/code&gt; 能帮助检查插值结果，&lt;code&gt;docker compose exec&lt;/code&gt; 则能确认当前容器里实际拿到了什么值。分享配置输出前要留意其中展开的敏感值。&lt;/p&gt;
+&lt;h3 id=&#34;caddy-reload&#34;&gt;可选实验，让 Caddy 重新加载配置
+&lt;/h3&gt;&lt;p&gt;环境变量和端口映射在创建容器时确定。绑定挂载的文件可以在容器运行期间修改，但 Caddy 需要重新读取它。把 &lt;code&gt;conf/Caddyfile&lt;/code&gt; 改成下面这样，给响应加一个名为 &lt;code&gt;X-Lab&lt;/code&gt; 的响应头。&lt;/p&gt;
+&lt;div class=&#34;highlight&#34;&gt;&lt;div class=&#34;chroma&#34;&gt;
+&lt;table class=&#34;lntable&#34;&gt;&lt;tr&gt;&lt;td class=&#34;lntd&#34;&gt;
+&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code&gt;&lt;span class=&#34;lnt&#34;&gt;1
+&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;2
+&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;3
+&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;4
+&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
+&lt;td class=&#34;lntd&#34;&gt;
+&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-caddyfile&#34; data-lang=&#34;caddyfile&#34;&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;&lt;span class=&#34;gh&#34;&gt;:80&lt;/span&gt; &lt;span class=&#34;p&#34;&gt;{&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;	&lt;span class=&#34;k&#34;&gt;header&lt;/span&gt; &lt;span class=&#34;s&#34;&gt;X-Lab&lt;/span&gt; &lt;span class=&#34;s&#34;&gt;v2&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;	&lt;span class=&#34;k&#34;&gt;reverse_proxy&lt;/span&gt; &lt;span class=&#34;n&#34;&gt;app&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;:&lt;/span&gt;&lt;span class=&#34;mi&#34;&gt;8080&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;&lt;span class=&#34;p&#34;&gt;}&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
+&lt;/div&gt;
+&lt;/div&gt;&lt;p&gt;先检查容器里能否看到新文件，再让 Caddy 重载，最后查看 HTTP 响应头。&lt;/p&gt;
+&lt;div class=&#34;highlight&#34;&gt;&lt;div class=&#34;chroma&#34;&gt;
+&lt;table class=&#34;lntable&#34;&gt;&lt;tr&gt;&lt;td class=&#34;lntd&#34;&gt;
+&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code&gt;&lt;span class=&#34;lnt&#34;&gt;1
+&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;2
+&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;3
+&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;4
+&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
+&lt;td class=&#34;lntd&#34;&gt;
+&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-bash&#34; data-lang=&#34;bash&#34;&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;docker compose &lt;span class=&#34;nb&#34;&gt;exec&lt;/span&gt; -T proxy cat /etc/caddy/Caddyfile
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;docker compose &lt;span class=&#34;nb&#34;&gt;exec&lt;/span&gt; -T proxy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;curl -fsSI http://127.0.0.1:18081/ &lt;span class=&#34;p&#34;&gt;|&lt;/span&gt; grep -i &lt;span class=&#34;s1&#34;&gt;&amp;#39;^X-Lab:&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;docker compose ps --format &lt;span class=&#34;s1&#34;&gt;&amp;#39;{{.Service}} {{.ID}}&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
+&lt;/div&gt;
+&lt;/div&gt;&lt;p&gt;我看到了 &lt;code&gt;X-Lab: v2&lt;/code&gt;，两个容器的 ID 都没变。如果 &lt;code&gt;cat&lt;/code&gt; 看不到新内容，先检查宿主机路径和挂载目录。如果文件已经更新，响应头却没变，再检查重载命令的输出和代理日志。&lt;/p&gt;
 &lt;h3 id=&#34;可选实验复现一次-502&#34;&gt;可选实验，复现一次 502
 &lt;/h3&gt;&lt;p&gt;沿用上一步的 &lt;code&gt;18081&lt;/code&gt;。先手动停掉 Go 服务，保留 Caddy，看看客户端和代理各自能看到什么。&lt;/p&gt;
 &lt;div class=&#34;highlight&#34;&gt;&lt;div class=&#34;chroma&#34;&gt;
@@ -1067,7 +1149,20 @@
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
 &lt;/div&gt;
 &lt;/div&gt;&lt;p&gt;这次 &lt;code&gt;curl&lt;/code&gt; 返回 &lt;code&gt;502&lt;/code&gt;，在 Caddy 日志中可以看到 &lt;code&gt;lookup app on 127.0.0.11:53: no such host&lt;/code&gt;。请求已经通过本机端口到达代理，代理解析上游服务名时失败。不同环境也可能看到连接被拒绝或超时。&lt;/p&gt;
-&lt;p&gt;刚停掉应用时，&lt;code&gt;proxy&lt;/code&gt; 还可能显示 &lt;code&gt;healthy&lt;/code&gt;。健康检查按间隔运行，连续失败达到阈值才会更新为 &lt;code&gt;unhealthy&lt;/code&gt;。&lt;code&gt;depends_on&lt;/code&gt; 负责启动顺序，&lt;code&gt;restart: unless-stopped&lt;/code&gt; 主要响应进程退出。单独一次健康检查失败，或者手动停止服务，都不会触发这里的自动重启。&lt;/p&gt;
+&lt;p&gt;刚停掉应用时，&lt;code&gt;proxy&lt;/code&gt; 还可能显示 &lt;code&gt;healthy&lt;/code&gt;。这里每 5 秒检查一次，连续失败 5 次才会变成 &lt;code&gt;unhealthy&lt;/code&gt;。等约 30 秒，再看一次代理的运行状态、健康状态和重启次数。&lt;/p&gt;
+&lt;div class=&#34;highlight&#34;&gt;&lt;div class=&#34;chroma&#34;&gt;
+&lt;table class=&#34;lntable&#34;&gt;&lt;tr&gt;&lt;td class=&#34;lntd&#34;&gt;
+&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code&gt;&lt;span class=&#34;lnt&#34;&gt;1
+&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;2
+&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
+&lt;td class=&#34;lntd&#34;&gt;
+&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-bash&#34; data-lang=&#34;bash&#34;&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;docker inspect --format &lt;span class=&#34;s1&#34;&gt;&amp;#39;{{.State.Status}} {{.State.Health.Status}} {{.RestartCount}}&amp;#39;&lt;/span&gt; &lt;span class=&#34;se&#34;&gt;\
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;  &lt;span class=&#34;s2&#34;&gt;&amp;#34;&lt;/span&gt;&lt;span class=&#34;k&#34;&gt;$(&lt;/span&gt;docker compose ps -q proxy&lt;span class=&#34;k&#34;&gt;)&lt;/span&gt;&lt;span class=&#34;s2&#34;&gt;&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
+&lt;/div&gt;
+&lt;/div&gt;&lt;p&gt;这次得到的是 &lt;code&gt;running unhealthy 0&lt;/code&gt;。Caddy 进程还在运行，转发给 Go 服务的请求失败了，重启次数仍为 0。&lt;strong&gt;即使健康状态变成 &lt;code&gt;unhealthy&lt;/code&gt;，Docker 也不会仅因此重启容器。&lt;/strong&gt;&lt;/p&gt;
+&lt;p&gt;这里的 &lt;a class=&#34;link&#34; href=&#34;https://docs.docker.com/engine/containers/start-containers-automatically/&#34;  target=&#34;_blank&#34; rel=&#34;noopener&#34;
+    &gt;&lt;code&gt;restart: unless-stopped&lt;/code&gt;&lt;/a&gt; 会在进程意外退出时尝试重启容器，手动停止的 &lt;code&gt;app&lt;/code&gt; 则会保持停止。&lt;code&gt;depends_on&lt;/code&gt; 约束启动顺序，运行期间不会因为上游故障自动拉起 &lt;code&gt;app&lt;/code&gt;。&lt;/p&gt;
 &lt;p&gt;恢复服务，分别从代理容器和宿主机请求 &lt;code&gt;/health&lt;/code&gt;，两次都应返回 &lt;code&gt;ok&lt;/code&gt;。&lt;/p&gt;
 &lt;div class=&#34;highlight&#34;&gt;&lt;div class=&#34;chroma&#34;&gt;
 &lt;table class=&#34;lntable&#34;&gt;&lt;tr&gt;&lt;td class=&#34;lntd&#34;&gt;
@@ -1095,7 +1190,7 @@
 &lt;/div&gt;&lt;p&gt;本次运行结束后，项目容器和默认网络已删除，列表里仍能看到 &lt;code&gt;docker-demo_caddy-config&lt;/code&gt; 和 &lt;code&gt;docker-demo_caddy-data&lt;/code&gt;。下次用相同项目名和清单启动，Compose 会复用这两个命名卷。&lt;/p&gt;
 &lt;p&gt;如果这两个卷只存了可丢弃的实验数据，可以执行 &lt;code&gt;docker compose down --volumes&lt;/code&gt;。它会一并移除项目声明的非外部命名卷，以及当时仍附在项目容器上的匿名卷。&lt;/p&gt;
 &lt;h2 id=&#34;command-reference&#34;&gt;命令速查
-&lt;/h2&gt;&lt;p&gt;下面按任务查命令。执行前把 &lt;code&gt;IMAGE&lt;/code&gt;、&lt;code&gt;CONTAINER&lt;/code&gt;、&lt;code&gt;NETWORK&lt;/code&gt;、&lt;code&gt;VOLUME&lt;/code&gt; 和 &lt;code&gt;registry.example.com/team&lt;/code&gt; 换成实际值。&lt;/p&gt;
+&lt;/h2&gt;&lt;p&gt;下面按任务查命令。执行前把 &lt;code&gt;IMAGE&lt;/code&gt;、&lt;code&gt;CONTAINER&lt;/code&gt;、&lt;code&gt;VOLUME&lt;/code&gt; 和 &lt;code&gt;registry.example.com/team&lt;/code&gt; 换成实际值。&lt;/p&gt;
 &lt;h3 id=&#34;dockerfile-指令速查&#34;&gt;Dockerfile 指令速查
 &lt;/h3&gt;&lt;table&gt;
 	&lt;thead&gt;
@@ -1166,30 +1261,6 @@
 &lt;/table&gt;
 &lt;p&gt;推送前使用 &lt;code&gt;docker login registry.example.com&lt;/code&gt; 登录。自动化中使用 &lt;code&gt;--password-stdin&lt;/code&gt; 从标准输入接收凭据，避免把令牌直接写在命令参数中。&lt;/p&gt;
 &lt;p&gt;&lt;code&gt;save/load&lt;/code&gt; 保存镜像配置和镜像层，不包含数据卷或容器可写层。&lt;code&gt;export/import&lt;/code&gt; 处理容器文件系统，无法完整保留原镜像的分层、历史与配置，也不会备份挂载卷，不能与镜像归档或数据备份混用。&lt;/p&gt;
-&lt;p&gt;下面的 Buildx 命令适用于向自己的镜像仓库发布多架构镜像。&lt;/p&gt;
-&lt;div class=&#34;highlight&#34;&gt;&lt;div class=&#34;chroma&#34;&gt;
-&lt;table class=&#34;lntable&#34;&gt;&lt;tr&gt;&lt;td class=&#34;lntd&#34;&gt;
-&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code&gt;&lt;span class=&#34;lnt&#34;&gt;1
-&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;2
-&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;3
-&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;4
-&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;5
-&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;6
-&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;7
-&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;8
-&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
-&lt;td class=&#34;lntd&#34;&gt;
-&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-bash&#34; data-lang=&#34;bash&#34;&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;&lt;span class=&#34;c1&#34;&gt;# 先核对 builder 支持的平台&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;docker buildx inspect --bootstrap
-&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;&lt;span class=&#34;c1&#34;&gt;# 替换为自己的仓库地址，--push 会实际发布镜像&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;docker buildx build &lt;span class=&#34;se&#34;&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;  --platform linux/amd64,linux/arm64 &lt;span class=&#34;se&#34;&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;  --tag registry.example.com/team/app:1.0 &lt;span class=&#34;se&#34;&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;  --push .
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
-&lt;/div&gt;
-&lt;/div&gt;&lt;p&gt;跨架构 &lt;code&gt;RUN&lt;/code&gt; 需要原生 worker 或 QEMU/binfmt 模拟支持。非默认 builder 的单平台本地构建通常需要 &lt;code&gt;--load&lt;/code&gt; 才会载入本地镜像列表，多平台结果通常直接推送到仓库。&lt;/p&gt;
 &lt;h3 id=&#34;容器与日志&#34;&gt;容器与日志
 &lt;/h3&gt;&lt;table&gt;
 	&lt;thead&gt;
@@ -1255,6 +1326,26 @@
 	&lt;/tbody&gt;
 &lt;/table&gt;
 &lt;p&gt;暂时停用一组服务用 &lt;code&gt;docker compose stop&lt;/code&gt;，恢复用 &lt;code&gt;docker compose start&lt;/code&gt;。要更新代理镜像，先运行 &lt;code&gt;docker compose pull proxy&lt;/code&gt;，再运行 &lt;code&gt;docker compose up -d --wait&lt;/code&gt;。Compose 根据镜像和服务配置的变化决定要重建哪些容器。&lt;/p&gt;
+&lt;h2 id=&#34;advanced&#34;&gt;进阶操作
+&lt;/h2&gt;&lt;p&gt;本地实验到这里已经完成。如果正在排查启动、网络或配置问题，可以直接跳到&lt;a class=&#34;link&#34; href=&#34;#troubleshooting&#34; &gt;常见问题&lt;/a&gt;。&lt;/p&gt;
+&lt;h3 id=&#34;发布多架构镜像&#34;&gt;发布多架构镜像
+&lt;/h3&gt;&lt;p&gt;如果开发机用 ARM64，服务器用 AMD64，可以给同一个镜像标签发布两种架构的版本。先用 &lt;code&gt;docker buildx inspect --bootstrap&lt;/code&gt; 查看构建器的 &lt;code&gt;Platforms&lt;/code&gt;，确认支持 &lt;code&gt;linux/amd64&lt;/code&gt; 和 &lt;code&gt;linux/arm64&lt;/code&gt;。&lt;/p&gt;
+&lt;p&gt;下面的 &lt;code&gt;--push&lt;/code&gt; 会把构建结果推送到仓库。发布前先换成自己有写入权限的仓库地址和未使用的版本号，登录仓库后在 &lt;code&gt;docker-demo&lt;/code&gt; 目录中执行。&lt;/p&gt;
+&lt;div class=&#34;highlight&#34;&gt;&lt;div class=&#34;chroma&#34;&gt;
+&lt;table class=&#34;lntable&#34;&gt;&lt;tr&gt;&lt;td class=&#34;lntd&#34;&gt;
+&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code&gt;&lt;span class=&#34;lnt&#34;&gt;1
+&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;2
+&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;3
+&lt;/span&gt;&lt;span class=&#34;lnt&#34;&gt;4
+&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
+&lt;td class=&#34;lntd&#34;&gt;
+&lt;pre tabindex=&#34;0&#34; class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-bash&#34; data-lang=&#34;bash&#34;&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;docker buildx build &lt;span class=&#34;se&#34;&gt;\
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;  --platform linux/amd64,linux/arm64 &lt;span class=&#34;se&#34;&gt;\
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;  --tag registry.example.com/team/app:1.0 &lt;span class=&#34;se&#34;&gt;\
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class=&#34;line&#34;&gt;&lt;span class=&#34;cl&#34;&gt;  --push .
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
+&lt;/div&gt;
+&lt;/div&gt;&lt;p&gt;跨架构执行 Dockerfile 中的 &lt;code&gt;RUN&lt;/code&gt; 指令需要相应架构的构建节点或 QEMU/binfmt 模拟支持。使用非默认构建器做单平台本地构建时，通常需要加 &lt;code&gt;--load&lt;/code&gt; 才能在本机的镜像列表中看到结果。&lt;/p&gt;
 &lt;h3 id=&#34;限制容器资源&#34;&gt;限制容器资源
 &lt;/h3&gt;&lt;p&gt;用前面构建的 Go 镜像，限制容器使用的内存、CPU 和进程数。&lt;/p&gt;
 &lt;div class=&#34;highlight&#34;&gt;&lt;div class=&#34;chroma&#34;&gt;
@@ -1405,8 +1496,12 @@
 					&lt;td&gt;先用 &lt;code&gt;docker compose config&lt;/code&gt; 核对，再执行 &lt;code&gt;docker compose up -d --wait&lt;/code&gt;&lt;/td&gt;
 			&lt;/tr&gt;
 			&lt;tr&gt;
-					&lt;td&gt;绑定挂载的 &lt;code&gt;Caddyfile&lt;/code&gt;&lt;/td&gt;
-					&lt;td&gt;核对容器内文件，执行 &lt;code&gt;docker compose exec proxy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile&lt;/code&gt;&lt;/td&gt;
+					&lt;td&gt;&lt;code&gt;conf/Caddyfile&lt;/code&gt; 的内容&lt;/td&gt;
+					&lt;td&gt;先核对容器内的 &lt;code&gt;/etc/caddy/Caddyfile&lt;/code&gt;，再&lt;a class=&#34;link&#34; href=&#34;#caddy-reload&#34; &gt;重载配置并验证响应头&lt;/a&gt;&lt;/td&gt;
+			&lt;/tr&gt;
+			&lt;tr&gt;
+					&lt;td&gt;&lt;code&gt;compose.yaml&lt;/code&gt; 中的挂载路径&lt;/td&gt;
+					&lt;td&gt;用 &lt;code&gt;docker compose config&lt;/code&gt; 核对源目录和容器内的目标目录，再执行 &lt;code&gt;docker compose up -d --wait&lt;/code&gt;&lt;/td&gt;
 			&lt;/tr&gt;
 	&lt;/tbody&gt;
 &lt;/table&gt;
